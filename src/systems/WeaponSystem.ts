@@ -67,4 +67,11 @@ export class WeaponSystem {
   public getProjectileGroup(): Phaser.Physics.Arcade.Group {
     return this.activeWeapon.getProjectileGroup();
   }
+
+  /**
+   * Resets active weapon projectile pools.
+   */
+  public reset(): void {
+    this.activeWeapon.reset();
+  }
 }

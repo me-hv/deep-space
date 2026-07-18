@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Weapon } from './Weapon';
 import { Bullet } from '@/entities/Bullet';
-import { WEAPONS } from '@/core/Constants';
+import { WEAPONS, GAME_EVENTS } from '@/core/Constants';
 import { AssetKeys } from '@/core/AssetKeys';
 
 export class DefaultWeapon implements Weapon {
@@ -57,6 +57,7 @@ export class DefaultWeapon implements Weapon {
       bullet.fire(muzzlePos.x, muzzlePos.y, angle, time);
       this.mutableNextFireTime = time + this.fireRate;
       this.mutableShotsFired++;
+      _scene.events.emit(GAME_EVENTS.SHOTS_FIRED, this.mutableShotsFired);
       return true;
     }
 
@@ -84,5 +85,16 @@ export class DefaultWeapon implements Weapon {
    */
   public getProjectileGroup(): Phaser.Physics.Arcade.Group {
     return this.bulletGroup;
+  }
+
+  /**
+   * Resets weapon shots and deactivates all active projectile children.
+   */
+  public reset(): void {
+    this.mutableShotsFired = 0;
+    this.mutableNextFireTime = 0;
+    this.bulletGroup.getChildren().forEach((child) => {
+      (child as Bullet).deactivate();
+    });
   }
 }

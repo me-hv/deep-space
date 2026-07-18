@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { PlayerInputState } from '@/managers/InputManager';
-import { PLAYER } from '@/core/Constants';
+import { PLAYER, GAME_EVENTS } from '@/core/Constants';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private health: number = PLAYER.MAX_HEALTH;
@@ -73,6 +73,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public takeDamage(amount: number): void {
     if (this.isDead) return;
     this.health = Math.max(0, this.health - amount);
+    this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
     if (this.health <= 0) {
       this.die();
     }
@@ -84,6 +85,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public heal(amount: number): void {
     if (this.isDead) return;
     this.health = Math.min(PLAYER.MAX_HEALTH, this.health + amount);
+    this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
   }
 
   /**
@@ -115,6 +117,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.health = PLAYER.MAX_HEALTH;
     this.setVisible(true);
     this.setPosition(x, y);
+    this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
     if (this.body) {
       const body = this.body as Phaser.Physics.Arcade.Body;
       body.setEnable(true);

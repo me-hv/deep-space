@@ -12,7 +12,18 @@ export const GAME_EVENTS = {
   ENEMY_DIED: 'enemy-died',
   PLAYER_HIT: 'player-hit',
   PLAYER_DIED: 'player-died',
-  BULLET_HIT: 'bullet-hit'
+  BULLET_HIT: 'bullet-hit',
+
+  // Phase 5 event definitions
+  SHOTS_FIRED: 'shots-fired',
+  STATE_CHANGED: 'state-changed',
+  SCORE_CHANGED: 'score-changed',
+  HEALTH_CHANGED: 'health-changed',
+  KILLS_CHANGED: 'kills-changed',
+  TIMER_TICK: 'timer-tick',
+  GAME_OVER: 'game-over',
+  GAME_RESTARTED: 'game-restarted',
+  REQUEST_RESTART: 'request-restart'
 } as const;
 
 export const WORLD = {

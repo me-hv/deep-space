@@ -10,6 +10,11 @@ import { WeaponSystem } from '@/systems/WeaponSystem';
 import { EnemySystem } from '@/systems/EnemySystem';
 import { CollisionSystem } from '@/systems/CollisionSystem';
 import { Explosion } from '@/effects/Explosion';
+import { DamageNumber } from '@/effects/DamageNumber';
+import { GameStateManager } from '@/managers/GameStateManager';
+import { GameState } from '@/types/GameState';
+import { HUD } from '@/ui/HUD';
+import { GameOverOverlay } from '@/ui/GameOverOverlay';
 
 export class GameScene extends BaseScene {
   private player!: Player;
@@ -17,9 +22,12 @@ export class GameScene extends BaseScene {
   private weaponSystem!: WeaponSystem;
   private enemySystem!: EnemySystem;
 
-  private debugText?: Phaser.GameObjects.Text;
+  private gameStateManager!: GameStateManager;
 
-  // Bookkeeping accuracy counters
+  private debugText?: Phaser.GameObjects.Text;
+  private escKey?: Phaser.Input.Keyboard.Key;
+
+  // Bookkeeping hits counter
   private bulletHits = 0;
 
   constructor() {
@@ -39,10 +47,15 @@ export class GameScene extends BaseScene {
     this.createPlayer();
     this.enemySystem = new EnemySystem(this);
 
+    // Initialize state manager, HUD, and Game Over overlays
+    this.gameStateManager = new GameStateManager(this);
+    new HUD(this);
+    new GameOverOverlay(this);
+
     // Bind event bus listeners to decouple systems communication
     this.setupEventListeners();
 
-    // Setup physical collision checks (allocated locally as physics engine registers overlaps internally)
+    // Setup physical collision checks
     new CollisionSystem(
       this,
       this.player,
@@ -50,11 +63,26 @@ export class GameScene extends BaseScene {
       this.enemySystem.getGroup()
     );
 
+    // Bind ESC key to toggle Pause state
+    if (this.input.keyboard) {
+      this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+      this.escKey.on('down', this.togglePause, this);
+    }
+
     this.createCamera();
     this.createDebugUI();
   }
 
   update(time: number, delta: number): void {
+    const currentState = this.gameStateManager.getState();
+
+    // If PAUSED or GAME_OVER, freeze gameplay updates but keep UI ticking
+    if (currentState === GameState.PAUSED || currentState === GameState.GAME_OVER) {
+      this.updateDebugUI(this.inputManager.getInputState());
+      this.updateFpsCounter();
+      return;
+    }
+
     // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
 
@@ -75,6 +103,21 @@ export class GameScene extends BaseScene {
   }
 
   /**
+   * Toggles the active pause state of the gameplay loop.
+   */
+  private togglePause(): void {
+    const state = this.gameStateManager.getState();
+
+    if (state === GameState.PLAYING) {
+      this.gameStateManager.setState(GameState.PAUSED);
+      this.physics.world.pause();
+    } else if (state === GameState.PAUSED) {
+      this.gameStateManager.setState(GameState.PLAYING);
+      this.physics.world.resume();
+    }
+  }
+
+  /**
    * Subscribes to central events to drive animations, visual feedback, and counters.
    */
   private setupEventListeners(): void {
@@ -87,16 +130,19 @@ export class GameScene extends BaseScene {
       this
     );
 
-    // 2. Listen to player damage hits to trigger red screen/ship flash overlays
+    // 2. Listen to player damage hits to trigger red ship flash overlays and floating damage text
     this.events.on(
       GAME_EVENTS.PLAYER_HIT,
-      (player: Player) => {
+      (player: Player, enemy: Enemy) => {
         player.setTint(COLORS.PLAYER_DAMAGE).setTintMode(Phaser.TintModes.FILL);
         this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
           if (player.active) {
             player.clearTint();
           }
         });
+
+        // Spawn floating red damage text above the player
+        new DamageNumber(this, player.x, player.y - 30, enemy.getDamageValue());
       },
       this
     );
@@ -110,11 +156,48 @@ export class GameScene extends BaseScene {
       this
     );
 
+    // 4. Freeze physics on game over
+    this.events.on(
+      GAME_EVENTS.GAME_OVER,
+      () => {
+        this.physics.world.pause();
+      },
+      this
+    );
+
+    // 5. Bind restart flow handlers
+    this.events.on(
+      GAME_EVENTS.REQUEST_RESTART,
+      () => {
+        this.gameStateManager.reset();
+      },
+      this
+    );
+
+    this.events.on(
+      GAME_EVENTS.GAME_RESTARTED,
+      () => {
+        this.physics.world.resume();
+        this.player.respawn(WORLD.WIDTH / 2, WORLD.HEIGHT / 2);
+        this.weaponSystem.reset();
+        this.enemySystem.reset();
+        this.bulletHits = 0;
+      },
+      this
+    );
+
     // Clean up event bus handlers on scene shutdowns to prevent memory leaks
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(GAME_EVENTS.ENEMY_DIED);
       this.events.off(GAME_EVENTS.PLAYER_HIT);
       this.events.off(GAME_EVENTS.BULLET_HIT);
+      this.events.off(GAME_EVENTS.GAME_OVER);
+      this.events.off(GAME_EVENTS.REQUEST_RESTART);
+      this.events.off(GAME_EVENTS.GAME_RESTARTED);
+
+      if (this.escKey) {
+        this.escKey.off('down');
+      }
     });
   }
 
@@ -172,7 +255,7 @@ export class GameScene extends BaseScene {
   private createDebugUI(): void {
     const isDev = import.meta.env.DEV;
     if (isDev) {
-      this.debugText = this.add.text(20, 20, '', {
+      this.debugText = this.add.text(20, 70, '', {
         fontFamily: '"Courier New", Courier, monospace',
         fontSize: '14px',
         color: '#38bdf8', // Neon Sky Blue text
@@ -205,27 +288,36 @@ export class GameScene extends BaseScene {
     const activeKeysString =
       inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
 
-    // Player stats
-    const playerHp = Math.max(0, this.player.getHealth());
+    // GameStateManager metrics
+    const stateName = GameState[this.gameStateManager.getState()];
+    const score = this.gameStateManager.getScore();
+    const kills = this.gameStateManager.getKills();
+    const hp = this.gameStateManager.getHealth();
+    const survivalTime = this.gameStateManager.getSurvivalTime();
+    const accuracy = this.gameStateManager.getAccuracy();
+    const shotsFired = this.gameStateManager.getShotsFired();
+    const shotsHit = this.gameStateManager.getShotsHit();
 
-    // Weapon stats
+    // Weapon details
     const weaponName = this.weaponSystem.getWeaponName();
     const cooldown = Math.round(this.weaponSystem.getCooldownRemaining(this.time.now));
     const activeBullets = this.weaponSystem.getActiveBullets();
     const bulletPoolSize = this.weaponSystem.getPoolSize();
-    const shotsFired = this.weaponSystem.getShotsFired();
-    const accuracy = shotsFired > 0 ? Math.round((this.bulletHits / shotsFired) * 100) : 0;
 
-    // Enemy stats
+    // Enemy details
     const activeEnemies = this.enemySystem.getActiveCount();
     const enemyPoolSize = this.enemySystem.getPoolSize();
-    const spawnedEnemies = this.enemySystem.getSpawnedCount();
-    const destroyedEnemies = this.enemySystem.getDestroyedCount();
 
     this.debugText.setText(
       `FPS: ${fps}\n\n` +
+        'Game State\n' +
+        `State: ${stateName}\n` +
+        `Survival Time: ${survivalTime}s\n` +
+        `Score: ${score}\n` +
+        `Kills: ${kills}\n` +
+        `Accuracy: ${accuracy}% (${shotsHit} / ${shotsFired})\n\n` +
         'Player Status\n' +
-        `HP: ${playerHp} / 100\n` +
+        `HP: ${hp} / 100\n` +
         `Position: ${posX}, ${posY}\n` +
         `Velocity: ${velX}, ${velY}\n` +
         `Speed: ${speed} px/s\n\n` +
@@ -237,12 +329,9 @@ export class GameScene extends BaseScene {
         'Weapon\n' +
         `Name: ${weaponName}\n` +
         `Cooldown: ${cooldown} ms\n` +
-        `Accuracy: ${accuracy}% (${this.bulletHits} / ${shotsFired})\n` +
         `Bullets: ${activeBullets} / ${bulletPoolSize}\n\n` +
         'Enemies\n' +
-        `Active: ${activeEnemies} / ${enemyPoolSize}\n` +
-        `Spawned: ${spawnedEnemies}\n` +
-        `Destroyed: ${destroyedEnemies}`
+        `Active: ${activeEnemies} / ${enemyPoolSize}`
     );
   }
 }

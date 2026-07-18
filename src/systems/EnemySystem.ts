@@ -121,4 +121,16 @@ export class EnemySystem {
   public getDestroyedCount(): number {
     return this.enemiesDestroyedCount;
   }
+
+  /**
+   * Resets counts and returns all active enemies back to the pool.
+   */
+  public reset(): void {
+    this.enemiesSpawnedCount = 0;
+    this.enemiesDestroyedCount = 0;
+    this.nextSpawnTime = 0;
+    this.enemyGroup.getChildren().forEach((child) => {
+      (child as Enemy).despawn();
+    });
+  }
 }

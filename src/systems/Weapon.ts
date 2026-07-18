@@ -26,4 +26,9 @@ export interface Weapon {
    * Returns the underlying physics arcade group for collision checking.
    */
   getProjectileGroup(): Phaser.Physics.Arcade.Group;
+
+  /**
+   * Resets all internal weapon statistics and recycles active bullets.
+   */
+  reset(): void;
 }
