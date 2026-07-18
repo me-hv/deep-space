@@ -1,3 +1,4 @@
+import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SceneKeys } from '@/core/SceneKeys';
 import { GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
