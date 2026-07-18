@@ -13,6 +13,10 @@ export class DefaultWeapon implements Weapon {
   private mutableShotsFired = 0;
   private mutableNextFireTime = 0;
 
+  // Phase 7 Buff fields
+  private cooldownMultiplier = 1.0;
+  private damageMultiplier = 1.0;
+
   public get shotsFired(): number {
     return this.mutableShotsFired;
   }
@@ -47,6 +51,8 @@ export class DefaultWeapon implements Weapon {
     angle: number,
     time: number
   ): boolean {
+    const effectiveCooldown = this.fireRate * this.cooldownMultiplier;
+
     if (time < this.mutableNextFireTime) {
       return false; // Cooldown not yet elapsed
     }
@@ -54,8 +60,10 @@ export class DefaultWeapon implements Weapon {
     // Retrieve the first available inactive bullet from our pool
     const bullet = this.bulletGroup.get(muzzlePos.x, muzzlePos.y) as Bullet | null;
     if (bullet) {
-      bullet.fire(muzzlePos.x, muzzlePos.y, angle, time);
-      this.mutableNextFireTime = time + this.fireRate;
+      const damageValue = WEAPONS.DEFAULT.DAMAGE * this.damageMultiplier;
+      bullet.fire(muzzlePos.x, muzzlePos.y, angle, time, damageValue);
+
+      this.mutableNextFireTime = time + effectiveCooldown;
       this.mutableShotsFired++;
       _scene.events.emit(GAME_EVENTS.SHOTS_FIRED, this.mutableShotsFired);
       return true;
@@ -93,8 +101,21 @@ export class DefaultWeapon implements Weapon {
   public reset(): void {
     this.mutableShotsFired = 0;
     this.mutableNextFireTime = 0;
+    this.cooldownMultiplier = 1.0;
+    this.damageMultiplier = 1.0;
+
     this.bulletGroup.getChildren().forEach((child) => {
       (child as Bullet).deactivate();
     });
+  }
+
+  /* --- STAT MODIFIERS --- */
+
+  public setCooldownMultiplier(multiplier: number): void {
+    this.cooldownMultiplier = multiplier;
+  }
+
+  public setDamageMultiplier(multiplier: number): void {
+    this.damageMultiplier = multiplier;
   }
 }

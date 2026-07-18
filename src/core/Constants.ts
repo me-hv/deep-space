@@ -31,7 +31,18 @@ export const GAME_EVENTS = {
   WAVE_COUNTDOWN_STARTED: 'wave-countdown-started',
   WAVE_COUNTDOWN_TICK: 'wave-countdown-tick',
   WAVE_COUNTDOWN_FINISHED: 'wave-countdown-finished',
-  ENEMY_SPAWN_REQUEST: 'enemy-spawn-request'
+  ENEMY_SPAWN_REQUEST: 'enemy-spawn-request',
+
+  // Phase 7 Loot and Power-up events
+  POWERUP_SPAWN_REQUEST: 'powerup-spawn-request',
+  POWERUP_SPAWNED: 'powerup-spawned',
+  POWERUP_COLLECTED: 'powerup-collected',
+  BUFF_STARTED: 'buff-started',
+  BUFF_EXPIRED: 'buff-expired',
+  PLAYER_HEALED: 'player-healed',
+  SHIELD_CHANGED: 'shield-changed',
+  SHIELD_HIT: 'shield-hit',
+  BUFFS_UPDATED: 'buffs-updated'
 } as const;
 
 export const WORLD = {

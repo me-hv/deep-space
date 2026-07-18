@@ -31,4 +31,9 @@ export interface Weapon {
    * Resets all internal weapon statistics and recycles active bullets.
    */
   reset(): void;
+
+  /* --- STAT MODIFIERS --- */
+
+  setCooldownMultiplier(multiplier: number): void;
+  setDamageMultiplier(multiplier: number): void;
 }

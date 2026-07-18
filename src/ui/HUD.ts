@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { HealthBar } from './HealthBar';
 import { GAME_EVENTS, GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
 import { WaveDifficulty } from '@/config/WaveConfig';
+import { ActiveBuff } from '@/systems/PowerUpSystem';
 
 export class HUD {
   private scene: Phaser.Scene;
@@ -16,6 +17,11 @@ export class HUD {
   // New Wave Stats Display Labels
   private waveText: Phaser.GameObjects.Text;
   private enemiesText: Phaser.GameObjects.Text;
+
+  // New Buffs Display Bookkeeping
+  private buffTextObjects: Phaser.GameObjects.Text[] = [];
+  private activeBuffs: ActiveBuff[] = [];
+  private shieldCharges = 0;
 
   // Internal reactive state trackers
   private enemiesLeft = 0;
@@ -132,6 +138,10 @@ export class HUD {
     events.on(GAME_EVENTS.ENEMY_DIED, this.onEnemyDied, this);
     events.on(GAME_EVENTS.WAVE_COMPLETED, this.onWaveCompleted, this);
     events.on(GAME_EVENTS.WAVE_COUNTDOWN_TICK, this.onWaveCountdownTick, this);
+
+    // Buffs and Shield event bindings
+    events.on(GAME_EVENTS.BUFFS_UPDATED, this.onBuffsUpdated, this);
+    events.on(GAME_EVENTS.SHIELD_CHANGED, this.onShieldChanged, this);
   }
 
   private onHealthChanged(value: number): void {
@@ -193,6 +203,62 @@ export class HUD {
     }
   }
 
+  private onBuffsUpdated(buffList: ActiveBuff[]): void {
+    this.activeBuffs = buffList;
+    this.renderBuffs();
+  }
+
+  private onShieldChanged(charges: number): void {
+    this.shieldCharges = charges;
+    this.renderBuffs();
+  }
+
+  /**
+   * Compiles active shields and active status buffs and renders them vertically.
+   */
+  private renderBuffs(): void {
+    // 1. Destroy and clear old text containers
+    this.buffTextObjects.forEach((t) => t.destroy());
+    this.buffTextObjects = [];
+
+    const displayList: { text: string; color: string }[] = [];
+
+    // Add shield charge indicator if active
+    if (this.shieldCharges > 0) {
+      displayList.push({
+        text: `Shield x${this.shieldCharges}`,
+        color: '#3b82f6' // Blue-500
+      });
+    }
+
+    // Add temporary timed buffs indicators
+    this.activeBuffs.forEach((buff) => {
+      const remainingSeconds = Math.ceil(buff.durationRemaining / 1000);
+      displayList.push({
+        text: `${buff.name} (${remainingSeconds}s)`,
+        color: buff.color
+      });
+    });
+
+    // Draw indicators starting above the equipped weapon text, stacking upwards
+    let drawY = GAME_HEIGHT - 65;
+
+    displayList.forEach((item) => {
+      const textObj = this.scene.add
+        .text(20, drawY, item.text, {
+          fontFamily: '"Courier New", Courier, monospace',
+          fontSize: '16px',
+          color: item.color,
+          fontStyle: 'bold'
+        })
+        .setScrollFactor(0)
+        .setDepth(100);
+
+      this.buffTextObjects.push(textObj);
+      drawY -= 25; // Stack upward by subtracting coordinate pixels
+    });
+  }
+
   /**
    * Sets equipped weapon name display.
    */
@@ -214,6 +280,9 @@ export class HUD {
     events.off(GAME_EVENTS.ENEMY_DIED, this.onEnemyDied, this);
     events.off(GAME_EVENTS.WAVE_COMPLETED, this.onWaveCompleted, this);
     events.off(GAME_EVENTS.WAVE_COUNTDOWN_TICK, this.onWaveCountdownTick, this);
+
+    events.off(GAME_EVENTS.BUFFS_UPDATED, this.onBuffsUpdated, this);
+    events.off(GAME_EVENTS.SHIELD_CHANGED, this.onShieldChanged, this);
   }
 
   /**
@@ -228,5 +297,7 @@ export class HUD {
     this.weaponText.destroy();
     this.waveText.destroy();
     this.enemiesText.destroy();
+
+    this.buffTextObjects.forEach((t) => t.destroy());
   }
 }

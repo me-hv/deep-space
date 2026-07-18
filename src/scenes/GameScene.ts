@@ -17,6 +17,8 @@ import { HUD } from '@/ui/HUD';
 import { GameOverOverlay } from '@/ui/GameOverOverlay';
 import { WaveSystem } from '@/systems/WaveSystem';
 import { WaveBanner } from '@/ui/WaveBanner';
+import { LootSystem } from '@/systems/LootSystem';
+import { PowerUpSystem } from '@/systems/PowerUpSystem';
 
 export class GameScene extends BaseScene {
   private player!: Player;
@@ -26,6 +28,8 @@ export class GameScene extends BaseScene {
 
   private gameStateManager!: GameStateManager;
   private waveSystem!: WaveSystem;
+  private lootSystem!: LootSystem;
+  private powerUpSystem!: PowerUpSystem;
 
   private debugText?: Phaser.GameObjects.Text;
   private escKey?: Phaser.Input.Keyboard.Key;
@@ -55,6 +59,10 @@ export class GameScene extends BaseScene {
     // Initialize state manager, wave system, HUD, and Game Over overlays
     this.gameStateManager = new GameStateManager(this);
     this.waveSystem = new WaveSystem(this);
+
+    // Instantiate loot and power-up systems
+    this.lootSystem = new LootSystem(this);
+    this.powerUpSystem = new PowerUpSystem(this, this.player, this.weaponSystem);
 
     new HUD(this);
     new GameOverOverlay(this);
@@ -93,6 +101,9 @@ export class GameScene extends BaseScene {
 
     // Update active wave state and countdown timer ticks
     this.waveSystem.update(time, delta);
+
+    // Update active power-ups drifting in space and ticks active buff durations
+    this.powerUpSystem.update(time, delta);
 
     // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
@@ -327,6 +338,18 @@ export class GameScene extends BaseScene {
     const activeEnemies = this.enemySystem.getActiveCount();
     const enemyPoolSize = this.enemySystem.getPoolSize();
 
+    // Phase 7 Power-up details
+    const activeItems = this.powerUpSystem.getActiveCount();
+    const itemPoolSize = this.powerUpSystem.getPoolSize();
+    const shieldCharges = this.player.getShieldCharges();
+    const lootDrops = this.lootSystem.getDropsCount();
+
+    const activeBuffsList = this.powerUpSystem
+      .getActiveBuffs()
+      .map((b) => `${b.name} (${Math.ceil(b.durationRemaining / 1000)}s)`)
+      .join(', ');
+    const activeBuffsString = activeBuffsList || 'NONE';
+
     this.debugText.setText(
       `FPS: ${fps}\n\n` +
         'Game State\n' +
@@ -342,6 +365,11 @@ export class GameScene extends BaseScene {
         `Enemies Remaining: ${enemiesRemaining}\n` +
         `Enemies Left To Spawn: ${enemiesLeftToSpawn}\n` +
         `Difficulty Multiplier: ${difficultyMultiplier.toFixed(2)}x\n\n` +
+        'Loot & Power-ups\n' +
+        `Active Items: ${activeItems} / ${itemPoolSize}\n` +
+        `Loot Drops Count: ${lootDrops}\n` +
+        `Shield Charges: ${shieldCharges}\n` +
+        `Active Buffs: ${activeBuffsString}\n\n` +
         'Player Status\n' +
         `HP: ${hp} / 100\n` +
         `Position: ${posX}, ${posY}\n` +

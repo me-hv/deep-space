@@ -6,6 +6,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private health: number = PLAYER.MAX_HEALTH;
   private isDead: boolean = false;
 
+  // Phase 7 Buff fields
+  private speedMultiplier = 1.0;
+  private shieldCharges = 0;
+
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string) {
     super(scene, x, y, texture);
 
@@ -41,15 +45,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       moveY /= length;
     }
 
-    // Apply movement acceleration forces
+    // Apply movement acceleration forces with speed multipliers
+    const speedScale = this.speedMultiplier;
     if (moveX !== 0 || moveY !== 0) {
-      body.setAcceleration(moveX * PLAYER.ACCELERATION, moveY * PLAYER.ACCELERATION);
+      body.setAcceleration(
+        moveX * PLAYER.ACCELERATION * speedScale,
+        moveY * PLAYER.ACCELERATION * speedScale
+      );
     } else {
       body.setAcceleration(0, 0);
     }
 
     // 2. Aim Rotation Calculations
-    // Rotate instantly to face the target cursor coordinate in world space
     const targetAngle = Phaser.Math.Angle.Between(this.x, this.y, inputState.aimX, inputState.aimY);
     this.rotation = targetAngle;
   }
@@ -65,13 +72,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     );
   }
 
-  /* --- FUTURE-PROOF INTERFACE STUBS --- */
+  /* --- STAT MODIFIERS --- */
 
   /**
-   * Apply damage to the player ship health.
+   * Apply damage to the player ship health. If shield charges are active, ignores damage and consumes a charge.
    */
   public takeDamage(amount: number): void {
     if (this.isDead) return;
+
+    // Check if shield absorbs the damage hit
+    if (this.shieldCharges > 0) {
+      this.setShieldCharges(this.shieldCharges - 1);
+      this.scene.events.emit(GAME_EVENTS.SHIELD_HIT, this.shieldCharges);
+      return;
+    }
+
     this.health = Math.max(0, this.health - amount);
     this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
     if (this.health <= 0) {
@@ -89,14 +104,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
-   * Stub for firing weapons.
-   */
-  public shoot(): void {
-    if (this.isDead) return;
-    // Future firing logic goes here
-  }
-
-  /**
    * Destroy player and clean up physics body.
    */
   public die(): void {
@@ -110,11 +117,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
-   * Revive the player ship at a specified location.
+   * Revive the player ship at a specified location, resetting buff variables.
    */
   public respawn(x: number, y: number): void {
     this.isDead = false;
     this.health = PLAYER.MAX_HEALTH;
+
+    // Flush temporary buff indicators on respawn
+    this.setShieldCharges(0);
+    this.setSpeedMultiplier(1.0);
+
     this.setVisible(true);
     this.setPosition(x, y);
     this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
@@ -125,16 +137,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
-  /**
-   * Get current health value.
-   */
+  /* --- BUFF ACCESSORS --- */
+
+  public setSpeedMultiplier(multiplier: number): void {
+    this.speedMultiplier = multiplier;
+    if (this.body) {
+      const body = this.body as Phaser.Physics.Arcade.Body;
+      const newMax = PLAYER.MAX_SPEED * multiplier;
+      body.setMaxVelocity(newMax, newMax);
+    }
+  }
+
+  public getShieldCharges(): number {
+    return this.shieldCharges;
+  }
+
+  public setShieldCharges(charges: number): void {
+    this.shieldCharges = Math.max(0, charges);
+    this.scene.events.emit(GAME_EVENTS.SHIELD_CHANGED, this.shieldCharges);
+  }
+
+  /* --- DATA ACCESSORS --- */
+
   public getHealth(): number {
     return this.health;
   }
 
-  /**
-   * Check if player is currently marked as dead.
-   */
   public getIsDead(): boolean {
     return this.isDead;
   }

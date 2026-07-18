@@ -21,8 +21,9 @@ export class Bullet extends Phaser.Physics.Arcade.Sprite {
 
   /**
    * Fires the bullet from a specific coordinates point and heading.
+   * Optionally overrides the damage value for scaled weapon buffs.
    */
-  public fire(x: number, y: number, angle: number, spawnTime: number): void {
+  public fire(x: number, y: number, angle: number, spawnTime: number, damage?: number): void {
     this.setActive(true);
     this.setVisible(true);
     this.setPosition(x, y);
@@ -30,6 +31,13 @@ export class Bullet extends Phaser.Physics.Arcade.Sprite {
 
     // Save birth timestamp for drift-free lifetime checks
     this.birthTime = spawnTime;
+
+    // Apply optional damage override (e.g. from Damage Boost buff)
+    if (damage !== undefined) {
+      this.damage = damage;
+    } else {
+      this.damage = WEAPONS.DEFAULT.DAMAGE;
+    }
 
     // Cache direction vector
     this.direction.set(Math.cos(angle), Math.sin(angle));

@@ -10,37 +10,34 @@ export class WeaponSystem {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    // Default to the standard machine gun style blaster
+
+    // Instantiate DefaultWeapon as our primary blaster
     this.activeWeapon = new DefaultWeapon(scene);
   }
 
   /**
-   * Processes input triggers and delegates update ticks down to the active weapon.
+   * Tracks active keyboard firing ticks.
    */
   public update(time: number, delta: number, player: Player, inputState: PlayerInputState): void {
-    // 1. Process firing requests based on active state and health check
-    if (inputState.isFiring && !player.getIsDead()) {
+    // Tick update on active projectiles first
+    this.activeWeapon.update(time, delta);
+
+    // Process fire requests if spacebar or left click is held active
+    if (inputState.isFiring && player.active) {
       const muzzlePos = player.getWeaponMuzzlePosition();
       this.activeWeapon.fire(this.scene, muzzlePos, player.rotation, time);
     }
-
-    // 2. Drive physics movement and cleanup updates on active bullet children
-    this.activeWeapon.update(time, delta);
   }
 
-  /**
-   * Swap out the current weapon (future-proofing hook for weapon upgrades/switches).
-   */
-  public changeWeapon(weapon: Weapon): void {
-    this.activeWeapon = weapon;
-  }
-
-  /* --- HUD & STATISTICS GETTERS --- */
+  /* --- DATA ACCESSORS --- */
 
   public getWeaponName(): string {
     return this.activeWeapon.name;
   }
 
+  /**
+   * Calculates the remaining cooldown interval before the weapon can fire again.
+   */
   public getCooldownRemaining(time: number): number {
     return Math.max(0, this.activeWeapon.nextFireTime - time);
   }
@@ -73,5 +70,15 @@ export class WeaponSystem {
    */
   public reset(): void {
     this.activeWeapon.reset();
+  }
+
+  /* --- STAT MODIFIERS --- */
+
+  public setCooldownMultiplier(multiplier: number): void {
+    this.activeWeapon.setCooldownMultiplier(multiplier);
+  }
+
+  public setDamageMultiplier(multiplier: number): void {
+    this.activeWeapon.setDamageMultiplier(multiplier);
   }
 }

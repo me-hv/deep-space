@@ -4,6 +4,6 @@ import { gameConfig } from '@/config/gameConfig';
 export class Game extends Phaser.Game {
   constructor() {
     super(gameConfig);
-    (window as any).game = this;
+    (window as unknown as { game: Game }).game = this;
   }
 }
