@@ -4,10 +4,12 @@ import { AssetKeys } from '@/core/AssetKeys';
 import { WORLD } from '@/core/Constants';
 import { Player } from '@/entities/Player';
 import { InputManager, PlayerInputState } from '@/managers/InputManager';
+import { WeaponSystem } from '@/systems/WeaponSystem';
 
 export class GameScene extends BaseScene {
   private player!: Player;
   private inputManager!: InputManager;
+  private weaponSystem!: WeaponSystem;
   private debugText?: Phaser.GameObjects.Text;
 
   constructor() {
@@ -23,22 +25,26 @@ export class GameScene extends BaseScene {
 
     // Orchestrated creation lifecycle steps
     this.createWorld();
+    this.weaponSystem = new WeaponSystem(this);
     this.createPlayer();
     this.createCamera();
     this.createDebugUI();
   }
 
-  update(_time: number, _delta: number): void {
+  update(time: number, delta: number): void {
     // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
 
     // 2. Update player locomotion and aim heading
     this.player.update(inputState);
 
-    // 3. Update development debug stats panel
+    // 3. Update active weapon configurations and fire projectile ticks
+    this.weaponSystem.update(time, delta, this.player, inputState);
+
+    // 4. Update development debug stats panel
     this.updateDebugUI(inputState);
 
-    // 4. Update base scene features (like base FPS counters if enabled)
+    // 5. Update base scene features (like base FPS counters if enabled)
     this.updateFpsCounter();
   }
 
@@ -129,6 +135,12 @@ export class GameScene extends BaseScene {
     const activeKeysString =
       inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
 
+    const weaponName = this.weaponSystem.getWeaponName();
+    const cooldown = Math.round(this.weaponSystem.getCooldownRemaining(this.time.now));
+    const activeBullets = this.weaponSystem.getActiveBullets();
+    const poolSize = this.weaponSystem.getPoolSize();
+    const shotsFired = this.weaponSystem.getShotsFired();
+
     this.debugText.setText(
       `FPS: ${fps}\n\n` +
         'Position\n' +
@@ -144,7 +156,15 @@ export class GameScene extends BaseScene {
         'Camera\n' +
         `${camX}, ${camY}\n\n` +
         'Keys\n' +
-        `${activeKeysString}`
+        `${activeKeysString}\n\n` +
+        'Weapon\n' +
+        `${weaponName}\n\n` +
+        'Cooldown\n' +
+        `${cooldown} ms\n\n` +
+        'Pool\n' +
+        `${activeBullets} / ${poolSize}\n\n` +
+        'Shots\n' +
+        `${shotsFired}`
     );
   }
 }
