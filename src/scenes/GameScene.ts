@@ -28,7 +28,7 @@ export class GameScene extends BaseScene {
     this.createDebugUI();
   }
 
-  update(_time: number, delta: number): void {
+  update(_time: number, _delta: number): void {
     // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
 
@@ -126,24 +126,25 @@ export class GameScene extends BaseScene {
     const mouseY = Math.round(inputState.aimY);
     const camX = Math.round(this.cameras.main.scrollX);
     const camY = Math.round(this.cameras.main.scrollY);
-    const activeKeysString = inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
+    const activeKeysString =
+      inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
 
     this.debugText.setText(
       `FPS: ${fps}\n\n` +
-      `Position\n` +
-      `X: ${posX}\n` +
-      `Y: ${posY}\n\n` +
-      `Velocity\n` +
-      `X: ${velX}\n` +
-      `Y: ${velY}\n\n` +
-      `Speed\n` +
-      `${speed} px/s\n\n` +
-      `Mouse\n` +
-      `${mouseX}, ${mouseY}\n\n` +
-      `Camera\n` +
-      `${camX}, ${camY}\n\n` +
-      `Keys\n` +
-      `${activeKeysString}`
+        'Position\n' +
+        `X: ${posX}\n` +
+        `Y: ${posY}\n\n` +
+        'Velocity\n' +
+        `X: ${velX}\n` +
+        `Y: ${velY}\n\n` +
+        'Speed\n' +
+        `${speed} px/s\n\n` +
+        'Mouse\n' +
+        `${mouseX}, ${mouseY}\n\n` +
+        'Camera\n' +
+        `${camX}, ${camY}\n\n` +
+        'Keys\n' +
+        `${activeKeysString}`
     );
   }
 }

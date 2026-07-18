@@ -3,8 +3,8 @@ import Phaser from 'phaser';
 export interface PlayerInputState {
   moveX: number; // -1 to 1
   moveY: number; // -1 to 1
-  aimX: number;  // Mouse world coordinate X
-  aimY: number;  // Mouse world coordinate Y
+  aimX: number; // Mouse world coordinate X
+  aimY: number; // Mouse world coordinate Y
   activeKeys: string[]; // List of currently active physical keys
 }
 

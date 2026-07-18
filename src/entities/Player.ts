@@ -43,22 +43,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // Apply movement acceleration forces
     if (moveX !== 0 || moveY !== 0) {
-      body.setAcceleration(
-        moveX * PLAYER.ACCELERATION,
-        moveY * PLAYER.ACCELERATION
-      );
+      body.setAcceleration(moveX * PLAYER.ACCELERATION, moveY * PLAYER.ACCELERATION);
     } else {
       body.setAcceleration(0, 0);
     }
 
     // 2. Aim Rotation Calculations
     // Rotate instantly to face the target cursor coordinate in world space
-    const targetAngle = Phaser.Math.Angle.Between(
-      this.x,
-      this.y,
-      inputState.aimX,
-      inputState.aimY
-    );
+    const targetAngle = Phaser.Math.Angle.Between(this.x, this.y, inputState.aimX, inputState.aimY);
     this.rotation = targetAngle;
   }
 

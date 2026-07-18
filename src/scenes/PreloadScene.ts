@@ -65,7 +65,7 @@ export class PreloadScene extends BaseScene {
    * Generates procedurally drawn placeholder textures.
    */
   private generateTextures(): void {
-    const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+    const graphics = this.make.graphics();
 
     // Draw engine flame first (layered behind the ship body)
     graphics.fillStyle(0xf97316, 0.85); // Orange-500 thruster
@@ -80,10 +80,10 @@ export class PreloadScene extends BaseScene {
     graphics.fillStyle(0x38bdf8, 1); // Sky-400 wing surfaces
     graphics.lineStyle(2, 0x0284c7, 1); // Sky-600 outline
     graphics.beginPath();
-    graphics.moveTo(48, 24);   // Nose tip
-    graphics.lineTo(16, 38);   // Bottom wing tip
-    graphics.lineTo(24, 24);   // Tail indent
-    graphics.lineTo(16, 10);   // Top wing tip
+    graphics.moveTo(48, 24); // Nose tip
+    graphics.lineTo(16, 38); // Bottom wing tip
+    graphics.lineTo(24, 24); // Tail indent
+    graphics.lineTo(16, 10); // Top wing tip
     graphics.closePath();
     graphics.fillPath();
     graphics.strokePath();
