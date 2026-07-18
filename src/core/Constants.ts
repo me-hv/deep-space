@@ -14,7 +14,7 @@ export const GAME_EVENTS = {
   PLAYER_DIED: 'player-died',
   BULLET_HIT: 'bullet-hit',
 
-  // Phase 5 event definitions
+  // Phase 5 events
   SHOTS_FIRED: 'shots-fired',
   STATE_CHANGED: 'state-changed',
   SCORE_CHANGED: 'score-changed',
@@ -23,7 +23,15 @@ export const GAME_EVENTS = {
   TIMER_TICK: 'timer-tick',
   GAME_OVER: 'game-over',
   GAME_RESTARTED: 'game-restarted',
-  REQUEST_RESTART: 'request-restart'
+  REQUEST_RESTART: 'request-restart',
+
+  // Phase 6 Wave System events
+  WAVE_STARTED: 'wave-started',
+  WAVE_COMPLETED: 'wave-completed',
+  WAVE_COUNTDOWN_STARTED: 'wave-countdown-started',
+  WAVE_COUNTDOWN_TICK: 'wave-countdown-tick',
+  WAVE_COUNTDOWN_FINISHED: 'wave-countdown-finished',
+  ENEMY_SPAWN_REQUEST: 'enemy-spawn-request'
 } as const;
 
 export const WORLD = {

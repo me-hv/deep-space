@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { HealthBar } from './HealthBar';
 import { GAME_EVENTS, GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
+import { WaveDifficulty } from '@/config/WaveConfig';
 
 export class HUD {
   private scene: Phaser.Scene;
@@ -11,6 +12,14 @@ export class HUD {
   private weaponText: Phaser.GameObjects.Text;
   private timerText: Phaser.GameObjects.Text;
   private healthLabel: Phaser.GameObjects.Text;
+
+  // New Wave Stats Display Labels
+  private waveText: Phaser.GameObjects.Text;
+  private enemiesText: Phaser.GameObjects.Text;
+
+  // Internal reactive state trackers
+  private enemiesLeft = 0;
+  private isResting = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -54,7 +63,30 @@ export class HUD {
       .setScrollFactor(0)
       .setDepth(100);
 
-    // 4. Create Weapon details at Bottom Left
+    // 4. Create Wave Details below Kills
+    this.waveText = scene.add
+      .text(GAME_WIDTH - 20, 80, 'Wave: 1', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '16px',
+        color: '#f8fafc',
+        fontStyle: 'bold'
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(100);
+
+    this.enemiesText = scene.add
+      .text(GAME_WIDTH - 20, 105, 'Enemies Left: 0', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '16px',
+        color: '#94a3b8',
+        fontStyle: 'bold'
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(100);
+
+    // 5. Create Weapon details at Bottom Left
     this.weaponText = scene.add
       .text(20, GAME_HEIGHT - 35, 'Weapon: Default Blaster', {
         fontFamily: '"Courier New", Courier, monospace',
@@ -65,7 +97,7 @@ export class HUD {
       .setScrollFactor(0)
       .setDepth(100);
 
-    // 5. Create Time details at Bottom Right
+    // 6. Create Time details at Bottom Right
     this.timerText = scene.add
       .text(GAME_WIDTH - 20, GAME_HEIGHT - 35, '00:00', {
         fontFamily: '"Courier New", Courier, monospace',
@@ -77,7 +109,7 @@ export class HUD {
       .setScrollFactor(0)
       .setDepth(100);
 
-    // 6. Subscribe to event notifications
+    // 7. Subscribe to event notifications
     this.setupEvents();
 
     // Clean up event listeners on scene shutdown
@@ -94,6 +126,12 @@ export class HUD {
     events.on(GAME_EVENTS.SCORE_CHANGED, this.onScoreChanged, this);
     events.on(GAME_EVENTS.KILLS_CHANGED, this.onKillsChanged, this);
     events.on(GAME_EVENTS.TIMER_TICK, this.onTimerTick, this);
+
+    // Wave event bindings
+    events.on(GAME_EVENTS.WAVE_STARTED, this.onWaveStarted, this);
+    events.on(GAME_EVENTS.ENEMY_DIED, this.onEnemyDied, this);
+    events.on(GAME_EVENTS.WAVE_COMPLETED, this.onWaveCompleted, this);
+    events.on(GAME_EVENTS.WAVE_COUNTDOWN_TICK, this.onWaveCountdownTick, this);
   }
 
   private onHealthChanged(value: number): void {
@@ -127,6 +165,34 @@ export class HUD {
     this.timerText.setText(formatted);
   }
 
+  private onWaveStarted(waveNumber: number, config: WaveDifficulty): void {
+    this.isResting = false;
+    this.enemiesLeft = config.enemyCount;
+
+    this.waveText.setText(`Wave: ${waveNumber}`);
+    this.enemiesText.setText(`Enemies Left: ${this.enemiesLeft}`);
+    this.enemiesText.setColor('#94a3b8'); // Reset to slate
+  }
+
+  private onEnemyDied(): void {
+    if (!this.isResting) {
+      this.enemiesLeft = Math.max(0, this.enemiesLeft - 1);
+      this.enemiesText.setText(`Enemies Left: ${this.enemiesLeft}`);
+    }
+  }
+
+  private onWaveCompleted(): void {
+    this.isResting = true;
+    this.enemiesText.setText('Wave Complete');
+    this.enemiesText.setColor('#eab308'); // Set color to amber yellow
+  }
+
+  private onWaveCountdownTick(seconds: number): void {
+    if (this.isResting) {
+      this.enemiesText.setText(`Next Wave: ${seconds.toFixed(1)}s`);
+    }
+  }
+
   /**
    * Sets equipped weapon name display.
    */
@@ -143,6 +209,11 @@ export class HUD {
     events.off(GAME_EVENTS.SCORE_CHANGED, this.onScoreChanged, this);
     events.off(GAME_EVENTS.KILLS_CHANGED, this.onKillsChanged, this);
     events.off(GAME_EVENTS.TIMER_TICK, this.onTimerTick, this);
+
+    events.off(GAME_EVENTS.WAVE_STARTED, this.onWaveStarted, this);
+    events.off(GAME_EVENTS.ENEMY_DIED, this.onEnemyDied, this);
+    events.off(GAME_EVENTS.WAVE_COMPLETED, this.onWaveCompleted, this);
+    events.off(GAME_EVENTS.WAVE_COUNTDOWN_TICK, this.onWaveCountdownTick, this);
   }
 
   /**
@@ -153,7 +224,9 @@ export class HUD {
     this.healthBar.destroy();
     this.scoreText.destroy();
     this.killsText.destroy();
-    this.weaponText.destroy();
     this.timerText.destroy();
+    this.weaponText.destroy();
+    this.waveText.destroy();
+    this.enemiesText.destroy();
   }
 }

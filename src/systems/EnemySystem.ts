@@ -7,15 +7,16 @@ import { AssetKeys } from '@/core/AssetKeys';
 
 export class EnemySystem {
   private scene: Phaser.Scene;
+  private player: Player;
   private enemyGroup: Phaser.Physics.Arcade.Group;
 
-  // Spawning and bookkeeping stats counters
+  // Bookkeeping stats counters
   private enemiesSpawnedCount = 0;
   private enemiesDestroyedCount = 0;
-  private nextSpawnTime = 0;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, player: Player) {
     this.scene = scene;
+    this.player = player;
 
     // Instantiate pooled Arcade Physics group
     this.enemyGroup = scene.physics.add.group({
@@ -32,50 +33,44 @@ export class EnemySystem {
       repeat: ENEMY.POOL_SIZE - 1
     });
 
-    // Listen to decoupled death events to drive stats tracking
+    // Listen to decoupled events to drive spawning and stats tracking
     this.scene.events.on(GAME_EVENTS.ENEMY_DIED, this.handleEnemyDied, this);
+    this.scene.events.on(GAME_EVENTS.ENEMY_SPAWN_REQUEST, this.handleSpawnRequest, this);
 
     // Clean up event listeners when the scene shuts down
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.events.off(GAME_EVENTS.ENEMY_DIED, this.handleEnemyDied, this);
+      this.scene.events.off(GAME_EVENTS.ENEMY_SPAWN_REQUEST, this.handleSpawnRequest, this);
     });
   }
 
   /**
-   * Processes spawning intervals and drives pursuit logic updates on active enemies.
+   * Drives pursuit logic updates on active enemies. Spawning is delegated to WaveSystem events.
    */
-  public update(time: number, delta: number, player: Player): void {
-    // 1. Spawning Timer loop
-    if (time >= this.nextSpawnTime) {
-      this.nextSpawnTime = time + ENEMY.SPAWN_INTERVAL;
-
-      const activeCount = this.enemyGroup.countActive(true);
-      if (activeCount < ENEMY.MAX_ACTIVE && !player.getIsDead()) {
-        this.spawnEnemy(player);
-      }
-    }
-
-    // 2. Drive AI updates on active enemies
+  public update(time: number, delta: number, _player?: Player): void {
+    // Drive AI updates on active enemies
     this.enemyGroup.getChildren().forEach((child) => {
       const enemy = child as Enemy;
       if (enemy.active) {
-        enemy.setTarget(player);
+        enemy.setTarget(this.player);
         enemy.update(time, delta);
       }
     });
   }
 
   /**
-   * Spawns an enemy at a random coordinate off-camera relative to the player.
+   * Spawns an enemy at a random coordinate off-camera relative to the player using difficulty scaling.
    */
-  private spawnEnemy(player: Player): void {
+  private handleSpawnRequest(data: { hpMultiplier: number; speedMultiplier: number }): void {
+    if (this.player.getIsDead()) return;
+
     // Generate random angle and distance coordinates
     const angle = Math.random() * Math.PI * 2;
     const distance =
       ENEMY.SPAWN_MIN_DIST + Math.random() * (ENEMY.SPAWN_MAX_DIST - ENEMY.SPAWN_MIN_DIST);
 
-    let spawnX = player.x + Math.cos(angle) * distance;
-    let spawnY = player.y + Math.sin(angle) * distance;
+    let spawnX = this.player.x + Math.cos(angle) * distance;
+    let spawnY = this.player.y + Math.sin(angle) * distance;
 
     // Clamp coordinates within world boundaries with a safe safety margin
     const margin = 60;
@@ -85,7 +80,13 @@ export class EnemySystem {
     // Fetch an inactive enemy from the pool and spawn it
     const enemy = this.enemyGroup.get(spawnX, spawnY) as Enemy | null;
     if (enemy) {
-      enemy.spawn(spawnX, spawnY, ENEMY_CONFIGS[EnemyType.SCOUT]);
+      enemy.spawn(
+        spawnX,
+        spawnY,
+        ENEMY_CONFIGS[EnemyType.SCOUT],
+        data.hpMultiplier,
+        data.speedMultiplier
+      );
       this.enemiesSpawnedCount++;
 
       // Dispatch event to decouple HUD and system stats
@@ -128,7 +129,6 @@ export class EnemySystem {
   public reset(): void {
     this.enemiesSpawnedCount = 0;
     this.enemiesDestroyedCount = 0;
-    this.nextSpawnTime = 0;
     this.enemyGroup.getChildren().forEach((child) => {
       (child as Enemy).despawn();
     });

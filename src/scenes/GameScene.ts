@@ -15,6 +15,8 @@ import { GameStateManager } from '@/managers/GameStateManager';
 import { GameState } from '@/types/GameState';
 import { HUD } from '@/ui/HUD';
 import { GameOverOverlay } from '@/ui/GameOverOverlay';
+import { WaveSystem } from '@/systems/WaveSystem';
+import { WaveBanner } from '@/ui/WaveBanner';
 
 export class GameScene extends BaseScene {
   private player!: Player;
@@ -23,6 +25,7 @@ export class GameScene extends BaseScene {
   private enemySystem!: EnemySystem;
 
   private gameStateManager!: GameStateManager;
+  private waveSystem!: WaveSystem;
 
   private debugText?: Phaser.GameObjects.Text;
   private escKey?: Phaser.Input.Keyboard.Key;
@@ -45,12 +48,17 @@ export class GameScene extends BaseScene {
     this.createWorld();
     this.weaponSystem = new WeaponSystem(this);
     this.createPlayer();
-    this.enemySystem = new EnemySystem(this);
 
-    // Initialize state manager, HUD, and Game Over overlays
+    // Pass player to EnemySystem for targeting coordination
+    this.enemySystem = new EnemySystem(this, this.player);
+
+    // Initialize state manager, wave system, HUD, and Game Over overlays
     this.gameStateManager = new GameStateManager(this);
+    this.waveSystem = new WaveSystem(this);
+
     new HUD(this);
     new GameOverOverlay(this);
+    new WaveBanner(this);
 
     // Bind event bus listeners to decouple systems communication
     this.setupEventListeners();
@@ -82,6 +90,9 @@ export class GameScene extends BaseScene {
       this.updateFpsCounter();
       return;
     }
+
+    // Update active wave state and countdown timer ticks
+    this.waveSystem.update(time, delta);
 
     // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
@@ -298,6 +309,14 @@ export class GameScene extends BaseScene {
     const shotsFired = this.gameStateManager.getShotsFired();
     const shotsHit = this.gameStateManager.getShotsHit();
 
+    // WaveSystem metrics
+    const currentWave = this.waveSystem.getWaveNumber();
+    const enemiesRemaining = this.waveSystem.getEnemiesRemaining();
+    const enemiesLeftToSpawn = this.waveSystem.getEnemiesLeftToSpawn();
+    const waveState = this.waveSystem.getWaveState();
+    const countdownVal = this.waveSystem.getCountdownTime();
+    const difficultyMultiplier = this.waveSystem.getDifficultyMultiplier();
+
     // Weapon details
     const weaponName = this.weaponSystem.getWeaponName();
     const cooldown = Math.round(this.weaponSystem.getCooldownRemaining(this.time.now));
@@ -316,6 +335,13 @@ export class GameScene extends BaseScene {
         `Score: ${score}\n` +
         `Kills: ${kills}\n` +
         `Accuracy: ${accuracy}% (${shotsHit} / ${shotsFired})\n\n` +
+        'Wave Info\n' +
+        `Wave: ${currentWave}\n` +
+        `Wave State: ${waveState}\n` +
+        `Countdown: ${waveState === 'RESTING' ? countdownVal.toFixed(1) + 's' : 'N/A'}\n` +
+        `Enemies Remaining: ${enemiesRemaining}\n` +
+        `Enemies Left To Spawn: ${enemiesLeftToSpawn}\n` +
+        `Difficulty Multiplier: ${difficultyMultiplier.toFixed(2)}x\n\n` +
         'Player Status\n' +
         `HP: ${hp} / 100\n` +
         `Position: ${posX}, ${posY}\n` +

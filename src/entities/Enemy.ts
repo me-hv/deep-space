@@ -29,10 +29,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /**
    * Spawns the enemy at the given coordinates, initializing health and active state.
    */
-  public spawn(x: number, y: number, stats: EnemyStats): void {
+  public spawn(
+    x: number,
+    y: number,
+    stats: EnemyStats,
+    hpMultiplier = 1.0,
+    speedMultiplier = 1.0
+  ): void {
     this.currentState = EnemyState.ALIVE;
-    this.health = stats.hp;
-    this.speed = stats.speed;
+    this.health = Math.round(stats.hp * hpMultiplier);
+    this.speed = stats.speed * speedMultiplier;
     this.damage = stats.damage;
 
     this.setActive(true);
