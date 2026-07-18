@@ -54,6 +54,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.rotation = targetAngle;
   }
 
+  /**
+   * Returns the exact coordinates of the player's front muzzle mount.
+   */
+  public getWeaponMuzzlePosition(): Phaser.Math.Vector2 {
+    const offset = PLAYER.MUZZLE_OFFSET;
+    return new Phaser.Math.Vector2(
+      this.x + Math.cos(this.rotation) * offset,
+      this.y + Math.sin(this.rotation) * offset
+    );
+  }
+
   /* --- FUTURE-PROOF INTERFACE STUBS --- */
 
   /**
