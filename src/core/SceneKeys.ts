@@ -2,7 +2,7 @@ export const SceneKeys = {
   BOOT: 'BootScene',
   PRELOAD: 'PreloadScene',
   MENU: 'MenuScene',
-  GAME: 'GameScene',
+  GAME: 'GameScene'
 } as const;
 
-export type SceneKey = typeof SceneKeys[keyof typeof SceneKeys];
+export type SceneKey = (typeof SceneKeys)[keyof typeof SceneKeys];

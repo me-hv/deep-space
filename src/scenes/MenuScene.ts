@@ -23,12 +23,17 @@ export class MenuScene extends BaseScene {
     titleText.setOrigin(0.5, 0.5);
 
     // Decorative Divider Line
-    const dividerText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, '──────────────────────', {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '24px',
-      color: '#475569', // Slate-600 color
-      align: 'center'
-    });
+    const dividerText = this.add.text(
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 20,
+      '──────────────────────',
+      {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '24px',
+        color: '#475569', // Slate-600 color
+        align: 'center'
+      }
+    );
     dividerText.setOrigin(0.5, 0.5);
 
     // Start Prompt
