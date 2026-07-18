@@ -12,13 +12,23 @@ import { CollisionSystem } from '@/systems/CollisionSystem';
 import { Explosion } from '@/effects/Explosion';
 import { DamageNumber } from '@/effects/DamageNumber';
 import { GameStateManager } from '@/managers/GameStateManager';
+import { CameraManager } from '@/managers/CameraManager';
 import { GameState } from '@/types/GameState';
-import { HUD } from '@/ui/HUD';
-import { GameOverOverlay } from '@/ui/GameOverOverlay';
 import { WaveSystem } from '@/systems/WaveSystem';
-import { WaveBanner } from '@/ui/WaveBanner';
 import { LootSystem } from '@/systems/LootSystem';
 import { PowerUpSystem } from '@/systems/PowerUpSystem';
+
+// New Phase 8 UI
+import { HUD } from '@/ui/HUD/HUD';
+import { LayoutManager } from '@/ui/LayoutManager';
+import { ScreenManager } from '@/ui/ScreenManager';
+import { NotificationManager } from '@/ui/NotificationManager';
+import { PauseMenu } from '@/ui/PauseMenu';
+import { SettingsOverlay } from '@/ui/SettingsOverlay';
+import { GameOverOverlay } from '@/ui/GameOverOverlay';
+import { WaveBanner } from '@/ui/WaveBanner';
+import { MobileControls } from '@/ui/MobileControls/MobileControls';
+import { HapticFeedback } from '@/ui/MobileControls/FireButton';
 
 export class GameScene extends BaseScene {
   private player!: Player;
@@ -27,14 +37,20 @@ export class GameScene extends BaseScene {
   private enemySystem!: EnemySystem;
 
   private gameStateManager!: GameStateManager;
+  private cameraManager!: CameraManager;
   private waveSystem!: WaveSystem;
   private lootSystem!: LootSystem;
   private powerUpSystem!: PowerUpSystem;
 
-  private debugText?: Phaser.GameObjects.Text;
-  private escKey?: Phaser.Input.Keyboard.Key;
+  // UI layer
+  private layoutManager!: LayoutManager;
+  private screenManager!: ScreenManager;
+  private hud!: HUD;
+  private mobileControls?: MobileControls;
 
-  // Bookkeeping hits counter
+  private debugText?: Phaser.GameObjects.Text;
+  private debugBg?: Phaser.GameObjects.Graphics;
+  private escKey?: Phaser.Input.Keyboard.Key;
   private bulletHits = 0;
 
   constructor() {
@@ -42,36 +58,55 @@ export class GameScene extends BaseScene {
   }
 
   create(): void {
-    // Smooth camera fade in upon entering gameplay
-    this.fadeIn(600);
+    this.cameraManager = new CameraManager(this);
+    this.cameraManager.fadeIn(600);
 
-    // Initialize decoupled InputManager
+    // --- Infrastructure ---
+    this.layoutManager = new LayoutManager(this);
+    this.screenManager = new ScreenManager(this);
     this.inputManager = new InputManager(this);
 
-    // Orchestrated creation lifecycle steps
+    // --- World & Entities ---
     this.createWorld();
     this.weaponSystem = new WeaponSystem(this);
     this.createPlayer();
 
-    // Pass player to EnemySystem for targeting coordination
     this.enemySystem = new EnemySystem(this, this.player);
-
-    // Initialize state manager, wave system, HUD, and Game Over overlays
     this.gameStateManager = new GameStateManager(this);
     this.waveSystem = new WaveSystem(this);
-
-    // Instantiate loot and power-up systems
     this.lootSystem = new LootSystem(this);
     this.powerUpSystem = new PowerUpSystem(this, this.player, this.weaponSystem);
 
-    new HUD(this);
-    new GameOverOverlay(this);
-    new WaveBanner(this);
+    // --- UI Layer (GameScene orchestrates, not InputManager) ---
+    this.hud = new HUD(this, this.layoutManager);
+    this.hud.setWeaponName(this.weaponSystem.getWeaponName());
 
-    // Bind event bus listeners to decouple systems communication
-    this.setupEventListeners();
+    new NotificationManager(this, this.layoutManager);
 
-    // Setup physical collision checks
+    const waveBanner = new WaveBanner(this);
+    void waveBanner; // self-managing via events
+
+    // Mobile controls — only spawn on touch devices
+    if (this.sys.game.device.input.touch) {
+      this.mobileControls = new MobileControls(this);
+    }
+
+    // --- Overlays (registered with ScreenManager) ---
+    const gameOverOverlay = new GameOverOverlay(this);
+    this.screenManager.register('gameover', gameOverOverlay);
+
+    const pauseMenu = new PauseMenu(
+      this,
+      () => this.resumeGame(),
+      () => this.screenManager.show('settings'),
+      () => this.transitionTo(SceneKeys.MENU, 400)
+    );
+    this.screenManager.register('pause', pauseMenu);
+
+    const settingsOverlay = new SettingsOverlay(this, () => this.screenManager.show('pause'));
+    this.screenManager.register('settings', settingsOverlay);
+
+    // --- Physics & Collision ---
     new CollisionSystem(
       this,
       this.player,
@@ -79,12 +114,8 @@ export class GameScene extends BaseScene {
       this.enemySystem.getGroup()
     );
 
-    // Bind ESC key to toggle Pause state
-    if (this.input.keyboard) {
-      this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
-      this.escKey.on('down', this.togglePause, this);
-    }
-
+    this.setupEventListeners();
+    this.setupPauseKey();
     this.createCamera();
     this.createDebugUI();
   }
@@ -92,123 +123,111 @@ export class GameScene extends BaseScene {
   update(time: number, delta: number): void {
     const currentState = this.gameStateManager.getState();
 
-    // If PAUSED or GAME_OVER, freeze gameplay updates but keep UI ticking
     if (currentState === GameState.PAUSED || currentState === GameState.GAME_OVER) {
-      this.updateDebugUI(this.inputManager.getInputState());
-      this.updateFpsCounter();
+      if (import.meta.env.DEV) {
+        this.updateDebugUI(this.inputManager.getInputState());
+      }
       return;
     }
 
-    // Update active wave state and countdown timer ticks
-    this.waveSystem.update(time, delta);
+    // Inject mobile state into InputManager before reading
+    if (this.mobileControls) {
+      this.inputManager.setMobileState(this.mobileControls.getState());
+    }
 
-    // Update active power-ups drifting in space and ticks active buff durations
-    this.powerUpSystem.update(time, delta);
-
-    // 1. Fetch current player input states
     const inputState = this.inputManager.getInputState();
 
-    // 2. Update player locomotion and aim heading
     this.player.update(inputState);
-
-    // 3. Update active weapon configurations and fire projectile ticks
     this.weaponSystem.update(time, delta, this.player, inputState);
-
-    // 4. Update enemy AI pursuit vectors and spawning triggers
     this.enemySystem.update(time, delta, this.player);
+    this.waveSystem.update(time, delta);
+    this.powerUpSystem.update(time, delta);
 
-    // 5. Update development debug stats panel
-    this.updateDebugUI(inputState);
-
-    // 6. Update base scene features (like base FPS counters if enabled)
-    this.updateFpsCounter();
-  }
-
-  /**
-   * Toggles the active pause state of the gameplay loop.
-   */
-  private togglePause(): void {
-    const state = this.gameStateManager.getState();
-
-    if (state === GameState.PLAYING) {
-      this.gameStateManager.setState(GameState.PAUSED);
-      this.physics.world.pause();
-    } else if (state === GameState.PAUSED) {
-      this.gameStateManager.setState(GameState.PLAYING);
-      this.physics.world.resume();
+    if (import.meta.env.DEV) {
+      this.updateDebugUI(inputState);
     }
   }
 
-  /**
-   * Subscribes to central events to drive animations, visual feedback, and counters.
-   */
+  // ---------------------------------------------------------------------------
+  // Pause / Resume
+  // ---------------------------------------------------------------------------
+
+  private setupPauseKey(): void {
+    if (this.input.keyboard) {
+      this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+      this.escKey.on('down', this.togglePause, this);
+    }
+  }
+
+  private togglePause(): void {
+    const state = this.gameStateManager.getState();
+    if (state === GameState.PLAYING) {
+      this.pauseGame();
+    } else if (state === GameState.PAUSED) {
+      this.resumeGame();
+    }
+  }
+
+  private pauseGame(): void {
+    this.gameStateManager.setState(GameState.PAUSED);
+    this.physics.world.pause();
+    this.screenManager.show('pause');
+  }
+
+  private resumeGame(): void {
+    this.gameStateManager.setState(GameState.PLAYING);
+    this.physics.world.resume();
+    this.screenManager.show('none');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Listeners
+  // ---------------------------------------------------------------------------
+
   private setupEventListeners(): void {
-    // 1. Listen to enemy deaths to spawn graphic explosions
-    this.events.on(
-      GAME_EVENTS.ENEMY_DIED,
-      (enemy: Enemy) => {
-        new Explosion(this, enemy.x, enemy.y);
-      },
-      this
-    );
+    this.events.on(GAME_EVENTS.ENEMY_DIED, (enemy: Enemy) => {
+      new Explosion(this, enemy.x, enemy.y);
+    }, this);
 
-    // 2. Listen to player damage hits to trigger red ship flash overlays and floating damage text
-    this.events.on(
-      GAME_EVENTS.PLAYER_HIT,
-      (player: Player, enemy: Enemy) => {
-        player.setTint(COLORS.PLAYER_DAMAGE).setTintMode(Phaser.TintModes.FILL);
-        this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
-          if (player.active) {
-            player.clearTint();
-          }
-        });
+    this.events.on(GAME_EVENTS.PLAYER_HIT, (player: Player, enemy: Enemy) => {
+      player.setTint(COLORS.PLAYER_DAMAGE).setTintMode(Phaser.TintModes.FILL);
+      this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
+        if (player.active) player.clearTint();
+      });
+      new DamageNumber(this, player.x, player.y - 30, enemy.getDamageValue());
 
-        // Spawn floating red damage text above the player
-        new DamageNumber(this, player.x, player.y - 30, enemy.getDamageValue());
-      },
-      this
-    );
+      // Camera shake on player hit
+      this.cameraManager.shake(6, 200);
+      // Haptic feedback on player hit
+      HapticFeedback.heavy();
+    }, this);
 
-    // 3. Listen to bullet impacts to calculate statistics
-    this.events.on(
-      GAME_EVENTS.BULLET_HIT,
-      () => {
-        this.bulletHits++;
-      },
-      this
-    );
+    this.events.on(GAME_EVENTS.BULLET_HIT, () => {
+      this.bulletHits++;
+    }, this);
 
-    // 4. Freeze physics on game over
-    this.events.on(
-      GAME_EVENTS.GAME_OVER,
-      () => {
-        this.physics.world.pause();
-      },
-      this
-    );
+    this.events.on(GAME_EVENTS.GAME_OVER, () => {
+      this.physics.world.pause();
+      this.screenManager.show('gameover');
+    }, this);
 
-    // 5. Bind restart flow handlers
-    this.events.on(
-      GAME_EVENTS.REQUEST_RESTART,
-      () => {
-        this.gameStateManager.reset();
-      },
-      this
-    );
+    this.events.on(GAME_EVENTS.REQUEST_RESTART, () => {
+      this.gameStateManager.reset();
+    }, this);
 
-    this.events.on(
-      GAME_EVENTS.GAME_RESTARTED,
-      () => {
-        this.physics.world.resume();
-        this.player.respawn(WORLD.WIDTH / 2, WORLD.HEIGHT / 2);
-        this.weaponSystem.reset();
-        this.enemySystem.reset();
-        this.bulletHits = 0;
-      },
-      this
-    );
+    this.events.on(GAME_EVENTS.GAME_RESTARTED, () => {
+      this.physics.world.resume();
+      this.screenManager.hideAll();
+      this.player.respawn(WORLD.WIDTH / 2, WORLD.HEIGHT / 2);
+      this.weaponSystem.reset();
+      this.enemySystem.reset();
+      this.bulletHits = 0;
+    }, this);
 
-    // Clean up event bus handlers on scene shutdowns to prevent memory leaks
+    this.events.on(GAME_EVENTS.POWERUP_COLLECTED, () => {
+      HapticFeedback.powerup();
+    }, this);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(GAME_EVENTS.ENEMY_DIED);
       this.events.off(GAME_EVENTS.PLAYER_HIT);
@@ -216,23 +235,20 @@ export class GameScene extends BaseScene {
       this.events.off(GAME_EVENTS.GAME_OVER);
       this.events.off(GAME_EVENTS.REQUEST_RESTART);
       this.events.off(GAME_EVENTS.GAME_RESTARTED);
-
-      if (this.escKey) {
-        this.escKey.off('down');
-      }
+      this.events.off(GAME_EVENTS.POWERUP_COLLECTED);
+      this.escKey?.off('down');
     });
   }
 
-  /**
-   * Configures the physics boundaries and draws a stable, pre-rendered starfield background.
-   */
+  // ---------------------------------------------------------------------------
+  // World / Camera / Debug
+  // ---------------------------------------------------------------------------
+
   private createWorld(): void {
-    // Set boundaries for the arcade physics world
     this.physics.world.setBounds(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
 
-    // Generate static, seed-consistent starfield background (avoids visual randomness between runs)
     const starGraphics = this.add.graphics();
-    let seed = 12345; // Fixed seed for reproducible star placement
+    let seed = 12345;
     const pseudoRandom = () => {
       const x = Math.sin(seed++) * 10000;
       return x - Math.floor(x);
@@ -242,150 +258,79 @@ export class GameScene extends BaseScene {
     for (let i = 0; i < starCount; i++) {
       const x = pseudoRandom() * WORLD.WIDTH;
       const y = pseudoRandom() * WORLD.HEIGHT;
-      const size = 1 + pseudoRandom() * 2; // Star size: 1px to 3px
-      const alpha = 0.2 + pseudoRandom() * 0.6; // Opacity: 0.2 to 0.8
-
+      const size = 1 + pseudoRandom() * 2;
+      const alpha = 0.2 + pseudoRandom() * 0.6;
       starGraphics.fillStyle(0xffffff, alpha);
       starGraphics.fillCircle(x, y, size);
     }
-
-    starGraphics.setDepth(-10); // Position behind game entities
+    starGraphics.setDepth(-10);
   }
 
-  /**
-   * Instantiates the player ship at the center of the world.
-   */
   private createPlayer(): void {
-    const startX = WORLD.WIDTH / 2;
-    const startY = WORLD.HEIGHT / 2;
-    this.player = new Player(this, startX, startY, AssetKeys.PLAYER);
+    this.player = new Player(this, WORLD.WIDTH / 2, WORLD.HEIGHT / 2, AssetKeys.PLAYER);
+    // Name the player so InputManager can find it for aim calculation
+    this.player.setName('Player');
   }
 
-  /**
-   * Sets up camera bounds, lock-follow on player, and active deadzone limits.
-   */
   private createCamera(): void {
-    const mainCamera = this.cameras.main;
-    mainCamera.setBounds(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
-    mainCamera.startFollow(this.player, true, 0.08, 0.08); // Follow with lerping smooth lag
-    mainCamera.setDeadzone(100, 100); // 100x100 deadzone to suppress minor jitters
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+    cam.startFollow(this.player, true, 0.08, 0.08);
+    cam.setDeadzone(100, 100);
   }
 
-  /**
-   * Creates the developer HUD stats text panel (visible only in dev mode).
-   */
   private createDebugUI(): void {
-    const isDev = import.meta.env.DEV;
-    if (isDev) {
-      this.debugText = this.add.text(20, 70, '', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '14px',
-        color: '#38bdf8', // Neon Sky Blue text
-        backgroundColor: 'rgba(2, 6, 23, 0.85)', // Sleek dark translucent background
-        padding: { x: 10, y: 8 },
-        lineSpacing: 4
-      });
-      this.debugText.setScrollFactor(0); // Pin to viewport
-      this.debugText.setDepth(9999); // Always display on top
-    }
+    if (!import.meta.env.DEV) return;
+    
+    // Background graphic for debug panel
+    this.debugBg = this.add.graphics();
+    this.debugBg.setScrollFactor(0).setDepth(9998);
+
+    // Text label with monospace font, positioned below the TopLeft card
+    this.debugText = this.add
+      .text(12 + 10, 140 + 10, '', {
+        fontFamily: '\'JetBrains Mono\', \'Courier New\', Courier, monospace',
+        fontSize: '12px',
+        color: '#60a5fa', // Muted blue
+        lineSpacing: 4,
+      })
+      .setScrollFactor(0)
+      .setDepth(9999);
   }
 
-  /**
-   * Compiles and draws live game parameters inside the debug text panel.
-   */
   private updateDebugUI(inputState: PlayerInputState): void {
-    if (!this.debugText || !this.player || !this.player.body) return;
+    if (!this.debugText || !this.player?.body || !this.debugBg) return;
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const fps = Math.round(this.game.loop.actualFps);
-    const posX = Math.round(this.player.x);
-    const posY = Math.round(this.player.y);
-    const velX = Math.round(body.velocity.x);
-    const velY = Math.round(body.velocity.y);
-    const speed = Math.round(body.velocity.length());
-    const mouseX = Math.round(inputState.aimX);
-    const mouseY = Math.round(inputState.aimY);
-    const camX = Math.round(this.cameras.main.scrollX);
-    const camY = Math.round(this.cameras.main.scrollY);
-    const activeKeysString =
-      inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
-
-    // GameStateManager metrics
     const stateName = GameState[this.gameStateManager.getState()];
-    const score = this.gameStateManager.getScore();
-    const kills = this.gameStateManager.getKills();
-    const hp = this.gameStateManager.getHealth();
-    const survivalTime = this.gameStateManager.getSurvivalTime();
-    const accuracy = this.gameStateManager.getAccuracy();
-    const shotsFired = this.gameStateManager.getShotsFired();
-    const shotsHit = this.gameStateManager.getShotsHit();
-
-    // WaveSystem metrics
     const currentWave = this.waveSystem.getWaveNumber();
-    const enemiesRemaining = this.waveSystem.getEnemiesRemaining();
-    const enemiesLeftToSpawn = this.waveSystem.getEnemiesLeftToSpawn();
     const waveState = this.waveSystem.getWaveState();
-    const countdownVal = this.waveSystem.getCountdownTime();
-    const difficultyMultiplier = this.waveSystem.getDifficultyMultiplier();
-
-    // Weapon details
-    const weaponName = this.weaponSystem.getWeaponName();
-    const cooldown = Math.round(this.weaponSystem.getCooldownRemaining(this.time.now));
-    const activeBullets = this.weaponSystem.getActiveBullets();
-    const bulletPoolSize = this.weaponSystem.getPoolSize();
-
-    // Enemy details
-    const activeEnemies = this.enemySystem.getActiveCount();
-    const enemyPoolSize = this.enemySystem.getPoolSize();
-
-    // Phase 7 Power-up details
-    const activeItems = this.powerUpSystem.getActiveCount();
-    const itemPoolSize = this.powerUpSystem.getPoolSize();
-    const shieldCharges = this.player.getShieldCharges();
-    const lootDrops = this.lootSystem.getDropsCount();
-
     const activeBuffsList = this.powerUpSystem
       .getActiveBuffs()
       .map((b) => `${b.name} (${Math.ceil(b.durationRemaining / 1000)}s)`)
       .join(', ');
-    const activeBuffsString = activeBuffsList || 'NONE';
 
     this.debugText.setText(
-      `FPS: ${fps}\n\n` +
-        'Game State\n' +
-        `State: ${stateName}\n` +
-        `Survival Time: ${survivalTime}s\n` +
-        `Score: ${score}\n` +
-        `Kills: ${kills}\n` +
-        `Accuracy: ${accuracy}% (${shotsHit} / ${shotsFired})\n\n` +
-        'Wave Info\n' +
-        `Wave: ${currentWave}\n` +
-        `Wave State: ${waveState}\n` +
-        `Countdown: ${waveState === 'RESTING' ? countdownVal.toFixed(1) + 's' : 'N/A'}\n` +
-        `Enemies Remaining: ${enemiesRemaining}\n` +
-        `Enemies Left To Spawn: ${enemiesLeftToSpawn}\n` +
-        `Difficulty Multiplier: ${difficultyMultiplier.toFixed(2)}x\n\n` +
-        'Loot & Power-ups\n' +
-        `Active Items: ${activeItems} / ${itemPoolSize}\n` +
-        `Loot Drops Count: ${lootDrops}\n` +
-        `Shield Charges: ${shieldCharges}\n` +
-        `Active Buffs: ${activeBuffsString}\n\n` +
-        'Player Status\n' +
-        `HP: ${hp} / 100\n` +
-        `Position: ${posX}, ${posY}\n` +
-        `Velocity: ${velX}, ${velY}\n` +
-        `Speed: ${speed} px/s\n\n` +
-        'Aim / Camera\n' +
-        `Mouse: ${mouseX}, ${mouseY}\n` +
-        `Camera: ${camX}, ${camY}\n\n` +
-        'Inputs\n' +
-        `Keys: ${activeKeysString}\n\n` +
-        'Weapon\n' +
-        `Name: ${weaponName}\n` +
-        `Cooldown: ${cooldown} ms\n` +
-        `Bullets: ${activeBullets} / ${bulletPoolSize}\n\n` +
-        'Enemies\n' +
-        `Active: ${activeEnemies} / ${enemyPoolSize}`
+      `FPS: ${Math.round(this.game.loop.actualFps)}\n` +
+      `State: ${stateName} | Wave: ${currentWave} (${waveState})\n` +
+      `HP: ${this.gameStateManager.getHealth()} | Score: ${this.gameStateManager.getScore()} | Kills: ${this.gameStateManager.getKills()}\n` +
+      `Pos: ${Math.round(this.player.x)},${Math.round(this.player.y)} | Speed: ${Math.round(body.velocity.length())}px/s\n` +
+      `Enemies: ${this.enemySystem.getActiveCount()}/${this.enemySystem.getPoolSize()}\n` +
+      `Bullets: ${this.weaponSystem.getActiveBullets()}/${this.weaponSystem.getPoolSize()}\n` +
+      `Items: ${this.powerUpSystem.getActiveCount()}/${this.powerUpSystem.getPoolSize()} | Drops: ${this.lootSystem.getDropsCount()}\n` +
+      `Buffs: ${activeBuffsList || 'NONE'}\n` +
+      `Shield: ${this.player.getShieldCharges()} | Input: ${inputState.inputSource}\n` +
+      `Gamepad: ${this.inputManager.isGamepadConnected() ? this.inputManager.getGamepadId().slice(0, 28) : 'none'}`
     );
+
+    const bounds = this.debugText.getBounds();
+    this.debugBg.clear();
+    // Background: rgba(0,0,0,0.45)
+    this.debugBg.fillStyle(0x000000, 0.45);
+    // 10px padding on all sides of text, meaning bounds.width + 20, bounds.height + 20
+    this.debugBg.fillRoundedRect(12, 140, bounds.width + 20, bounds.height + 20, 8);
+    // Border outline in muted dark blue
+    this.debugBg.lineStyle(1.5, 0x1e3a8a, 0.4);
+    this.debugBg.strokeRoundedRect(12, 140, bounds.width + 20, bounds.height + 20, 8);
   }
 }

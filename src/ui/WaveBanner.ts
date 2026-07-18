@@ -1,6 +1,15 @@
 import Phaser from 'phaser';
 import { GAME_EVENTS, GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
+import { Colors } from '@/theme/Colors';
+import { Typography } from '@/theme/Typography';
+import { UIConstants } from '@/theme/UIConstants';
 
+/**
+ * WaveBanner — animated announcement banner shown at start / complete of waves.
+ *
+ * Appears, slides + fades in, displays for 3 seconds, then slides + fades out.
+ * Uses the centralized theme tokens and UIAnimator principles.
+ */
 export class WaveBanner extends Phaser.GameObjects.Container {
   private topLine: Phaser.GameObjects.Text;
   private bannerText: Phaser.GameObjects.Text;
@@ -9,42 +18,40 @@ export class WaveBanner extends Phaser.GameObjects.Container {
   private activeTween: Phaser.Tweens.Tween | null = null;
   private activeDelay: Phaser.Time.TimerEvent | null = null;
 
+  private readonly centerY = GAME_HEIGHT / 2 - 80;
+  private readonly slideDistance = 40;
+
   constructor(scene: Phaser.Scene) {
     super(scene, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 80);
 
     const borderStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '28px',
-      color: '#38bdf8', // Neon Sky Blue
-      fontWeight: 'bold'
+      fontFamily: Typography.fontMono,
+      fontSize: Typography.size.lg,
+      color: Colors.primary,
+      fontStyle: Typography.weight.bold,
     };
 
-    // 1. Draw top line boundary
-    this.topLine = scene.add.text(0, -45, '--------------------', borderStyle).setOrigin(0.5);
+    // 1. Draw top border line
+    this.topLine = scene.add.text(0, -45, '====================', borderStyle).setOrigin(0.5);
     this.add(this.topLine);
 
-    // 2. Draw title text
-    this.bannerText = scene.add
-      .text(0, 0, 'WAVE 1', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '44px',
-        color: '#f8fafc', // Slate-50 off-white
-        fontStyle: 'bold'
-      })
-      .setOrigin(0.5);
+    // 2. Huge banner text (Huge size: '4xl')
+    this.bannerText = scene.add.text(0, 0, 'WAVE 1', {
+      fontFamily: Typography.fontMono,
+      fontSize: Typography.size['4xl'],
+      color: Colors.textPrimary,
+      fontStyle: Typography.weight.bold,
+    }).setOrigin(0.5);
     this.add(this.bannerText);
 
-    // 3. Draw bottom line boundary
-    this.bottomLine = scene.add.text(0, 45, '--------------------', borderStyle).setOrigin(0.5);
+    // 3. Draw bottom border line
+    this.bottomLine = scene.add.text(0, 45, '====================', borderStyle).setOrigin(0.5);
     this.add(this.bottomLine);
 
-    // Setup positions and visibility defaults
-    this.setScrollFactor(0);
-    this.setDepth(500); // Renders above standard HUD stats
-    this.setVisible(false);
-    this.setAlpha(0);
+    this.setScrollFactor(0).setDepth(UIConstants.depth.waveBanner as number);
+    this.setVisible(false).setAlpha(0);
 
-    // 4. Bind event bus listeners to automate announcements display
+    // Event bus connections
     scene.events.on(GAME_EVENTS.WAVE_STARTED, this.announceWaveStarted, this);
     scene.events.on(GAME_EVENTS.WAVE_COMPLETED, this.announceWaveCompleted, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
@@ -52,59 +59,55 @@ export class WaveBanner extends Phaser.GameObjects.Container {
     scene.add.existing(this);
   }
 
-  /**
-   * Triggers the animation sequence for wave starting.
-   */
   private announceWaveStarted(waveNumber: number): void {
     this.bannerText.setText(`WAVE ${waveNumber}`);
-    this.bannerText.setColor('#f8fafc'); // White for starting banner
-    this.topLine.setColor('#38bdf8'); // Sky blue borders
-    this.bottomLine.setColor('#38bdf8');
+    this.bannerText.setColor(Colors.textPrimary);
+    
+    // Wave starting: wave color (Cyan/Primary)
+    this.topLine.setColor(Colors.primary);
+    this.bottomLine.setColor(Colors.primary);
 
-    this.playAnimation();
+    this.playSlideAnimation();
   }
 
-  /**
-   * Triggers the animation sequence for wave completion.
-   */
   private announceWaveCompleted(): void {
     this.bannerText.setText('WAVE COMPLETE');
-    this.bannerText.setColor('#eab308'); // Amber yellow for complete banner
-    this.topLine.setColor('#eab308');
-    this.bottomLine.setColor('#eab308');
+    this.bannerText.setColor(Colors.warning); // Yellow for complete
+    this.topLine.setColor(Colors.warning);
+    this.bottomLine.setColor(Colors.warning);
 
-    this.playAnimation();
+    this.playSlideAnimation();
   }
 
   /**
-   * Handles scale, fade, and translation tweens for non-blocking banners.
+   * Slides in from above, pauses on screen, then slides out downwards.
+   * Total animation lifecycle takes exactly 3.0 seconds.
    */
-  private playAnimation(): void {
-    // Cancel any active tweens or delay timers
+  private playSlideAnimation(): void {
     this.stopAnimations();
 
     this.setVisible(true);
     this.setAlpha(0);
-    this.setScale(0.85);
+    // Start above target position
+    this.setPosition(GAME_WIDTH / 2, this.centerY - this.slideDistance);
 
-    // 1. Fade In & Scale Up Tween
+    // 1. Slide + Fade In (400ms)
     this.activeTween = this.scene.tweens.add({
       targets: this,
+      y: this.centerY,
       alpha: 1,
-      scaleX: 1,
-      scaleY: 1,
-      duration: 350,
-      ease: 'Back.easeOut',
+      duration: 400,
+      ease: 'Cubic.easeOut',
       onComplete: () => {
-        // 2. Pause on screen for 1.2 seconds, then fade out
-        this.activeDelay = this.scene.time.delayedCall(1200, () => {
+        // 2. Display on screen (2200ms)
+        this.activeDelay = this.scene.time.delayedCall(2200, () => {
+          // 3. Slide + Fade Out downwards (400ms)
           this.activeTween = this.scene.tweens.add({
             targets: this,
+            y: this.centerY + this.slideDistance,
             alpha: 0,
-            scaleX: 1.1,
-            scaleY: 1.1,
-            duration: 350,
-            ease: 'Quad.easeIn',
+            duration: 400,
+            ease: 'Cubic.easeIn',
             onComplete: () => {
               this.setVisible(false);
               this.activeTween = null;
@@ -115,9 +118,6 @@ export class WaveBanner extends Phaser.GameObjects.Container {
     });
   }
 
-  /**
-   * Stops active animations and timers safely.
-   */
   private stopAnimations(): void {
     if (this.activeTween) {
       this.activeTween.stop();

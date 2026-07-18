@@ -8,27 +8,43 @@ import { GameScene } from '@/scenes/GameScene';
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'app',
+
+  // Internal game resolution — fixed 16:9, consistent world area across all devices.
+  // Phaser.Scale.FIT letterboxes this into the available viewport.
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
+
   backgroundColor: BG_COLOR,
+
   scale: {
     mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    // Round canvas size to nearest integer pixel for crispness
+    autoRound: true,
   },
+
   physics: {
     default: 'arcade',
     arcade: {
       gravity: { x: 0, y: 0 },
-      debug: false
-    }
+      debug: false,
+    },
   },
+
   render: {
     pixelArt: false,
-    antialias: true
+    antialias: true,
   },
+
   fps: {
     target: 60,
-    forceSetTimeOut: true
+    forceSetTimeOut: true,
   },
-  scene: [BootScene, PreloadScene, MenuScene, GameScene]
+
+  // Enable multi-touch input
+  input: {
+    activePointers: 4,
+  },
+
+  scene: [BootScene, PreloadScene, MenuScene, GameScene],
 };
