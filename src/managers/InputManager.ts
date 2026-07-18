@@ -6,6 +6,7 @@ export interface PlayerInputState {
   aimX: number; // Mouse world coordinate X
   aimY: number; // Mouse world coordinate Y
   activeKeys: string[]; // List of currently active physical keys
+  isFiring: boolean; // True if mouse left click or spacebar is pressed
 }
 
 export class InputManager {
@@ -19,6 +20,7 @@ export class InputManager {
     left: Phaser.Input.Keyboard.Key;
     down: Phaser.Input.Keyboard.Key;
     right: Phaser.Input.Keyboard.Key;
+    space: Phaser.Input.Keyboard.Key;
   };
 
   constructor(scene: Phaser.Scene) {
@@ -37,7 +39,8 @@ export class InputManager {
       up: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP),
       left: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT),
       down: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN),
-      right: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT)
+      right: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT),
+      space: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE)
     };
   }
 
@@ -74,12 +77,16 @@ export class InputManager {
     // Aim position via mouse coordinates in world coordinates
     const pointer = this.scene.input.activePointer;
 
+    const isFiring = pointer.isDown || this.keys.space.isDown;
+    if (this.keys.space.isDown) activeKeys.push('SPACE');
+
     return {
       moveX,
       moveY,
       aimX: pointer.worldX,
       aimY: pointer.worldY,
-      activeKeys
+      activeKeys,
+      isFiring
     };
   }
 }
