@@ -41,7 +41,12 @@ export class DefaultWeapon implements Weapon {
   /**
    * Spawns and fires a bullet from the group if the fire rate cooldown has elapsed.
    */
-  public fire(scene: Phaser.Scene, muzzlePos: Phaser.Math.Vector2, angle: number, time: number): boolean {
+  public fire(
+    _scene: Phaser.Scene,
+    muzzlePos: Phaser.Math.Vector2,
+    angle: number,
+    time: number
+  ): boolean {
     if (time < this.mutableNextFireTime) {
       return false; // Cooldown not yet elapsed
     }

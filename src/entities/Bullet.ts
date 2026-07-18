@@ -76,12 +76,7 @@ export class Bullet extends Phaser.Physics.Arcade.Sprite {
 
     // Deactivate if the bullet leaves the physical world boundaries
     const worldBounds = this.scene.physics.world.bounds;
-    if (
-      this.x < 0 ||
-      this.x > worldBounds.width ||
-      this.y < 0 ||
-      this.y > worldBounds.height
-    ) {
+    if (this.x < 0 || this.x > worldBounds.width || this.y < 0 || this.y > worldBounds.height) {
       this.deactivate();
     }
   }

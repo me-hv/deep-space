@@ -10,7 +10,7 @@ export interface Weapon {
   /**
    * Fires a projectile from a specific coordinates point and heading.
    */
-  fire(scene: Phaser.Scene, muzzlePos: Phaser.Math.Vector2, angle: number, time: number): boolean;
+  fire(_scene: Phaser.Scene, muzzlePos: Phaser.Math.Vector2, angle: number, time: number): boolean;
 
   /**
    * Updates all active projectiles.

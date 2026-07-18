@@ -4,7 +4,7 @@ export const AssetKeys = {
   LASER: 'laser',
   BULLET: 'bullet',
   ENEMY: 'enemy',
-  EXPLOSION: 'explosion',
+  EXPLOSION: 'explosion'
 } as const;
 
 export type AssetKey = (typeof AssetKeys)[keyof typeof AssetKeys];

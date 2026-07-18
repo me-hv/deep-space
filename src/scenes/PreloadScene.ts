@@ -95,7 +95,7 @@ export class PreloadScene extends BaseScene {
     const bulletGraphics = this.make.graphics();
     bulletGraphics.fillStyle(0x38bdf8, 0.4); // Outer cyan glow
     bulletGraphics.fillRoundedRect(0, 0, 16, 6, 2);
-    bulletGraphics.fillStyle(0xffffff, 1);    // Inner solid core
+    bulletGraphics.fillStyle(0xffffff, 1); // Inner solid core
     bulletGraphics.fillRoundedRect(2, 1.5, 12, 3, 1);
     bulletGraphics.generateTexture(AssetKeys.BULLET, 16, 6);
   }
