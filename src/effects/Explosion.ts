@@ -11,7 +11,7 @@ export class Explosion extends Phaser.GameObjects.Graphics {
     // Draw placeholder glowing explosion structure
     this.fillStyle(0xfabf0a, 0.85); // Outer fiery yellow/orange glow
     this.fillCircle(0, 0, 30);
-    this.fillStyle(0xffffff, 1.0);  // Inner hot white core
+    this.fillStyle(0xffffff, 1.0); // Inner hot white core
     this.fillCircle(0, 0, 15);
 
     // Initial scale and transparency
@@ -27,7 +27,7 @@ export class Explosion extends Phaser.GameObjects.Graphics {
       ease: 'Cubic.easeOut',
       onComplete: () => {
         this.destroy(); // Automatically clean up on completion
-      },
+      }
     });
   }
 }

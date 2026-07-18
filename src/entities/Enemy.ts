@@ -7,13 +7,12 @@ export enum EnemyState {
   INACTIVE,
   SPAWNING,
   ALIVE,
-  DYING,
+  DYING
 }
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private currentState: EnemyState = EnemyState.INACTIVE;
   private health: number = 0;
-  private maxHealth: number = 0;
   private speed: number = 0;
   private damage: number = 0;
 
@@ -32,7 +31,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
    */
   public spawn(x: number, y: number, stats: EnemyStats): void {
     this.currentState = EnemyState.ALIVE;
-    this.maxHealth = stats.hp;
     this.health = stats.hp;
     this.speed = stats.speed;
     this.damage = stats.damage;
@@ -65,7 +63,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.health = Math.max(0, this.health - amount);
 
     // Trigger visual hit feedback flash
-    this.setTintFill(COLORS.ENEMY_DAMAGE);
+    this.setTint(COLORS.ENEMY_DAMAGE).setTintMode(Phaser.TintModes.FILL);
     if (this.flashTimer) {
       this.flashTimer.destroy();
     }

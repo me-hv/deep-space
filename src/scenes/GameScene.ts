@@ -1,3 +1,4 @@
+import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SceneKeys } from '@/core/SceneKeys';
 import { AssetKeys } from '@/core/AssetKeys';
@@ -15,7 +16,6 @@ export class GameScene extends BaseScene {
   private inputManager!: InputManager;
   private weaponSystem!: WeaponSystem;
   private enemySystem!: EnemySystem;
-  private collisionSystem!: CollisionSystem;
 
   private debugText?: Phaser.GameObjects.Text;
 
@@ -42,8 +42,8 @@ export class GameScene extends BaseScene {
     // Bind event bus listeners to decouple systems communication
     this.setupEventListeners();
 
-    // Setup physical collision checks
-    this.collisionSystem = new CollisionSystem(
+    // Setup physical collision checks (allocated locally as physics engine registers overlaps internally)
+    new CollisionSystem(
       this,
       this.player,
       this.weaponSystem.getProjectileGroup(),
@@ -79,24 +79,36 @@ export class GameScene extends BaseScene {
    */
   private setupEventListeners(): void {
     // 1. Listen to enemy deaths to spawn graphic explosions
-    this.events.on(GAME_EVENTS.ENEMY_DIED, (enemy: Enemy) => {
-      new Explosion(this, enemy.x, enemy.y);
-    }, this);
+    this.events.on(
+      GAME_EVENTS.ENEMY_DIED,
+      (enemy: Enemy) => {
+        new Explosion(this, enemy.x, enemy.y);
+      },
+      this
+    );
 
     // 2. Listen to player damage hits to trigger red screen/ship flash overlays
-    this.events.on(GAME_EVENTS.PLAYER_HIT, (player: Player) => {
-      player.setTintFill(COLORS.PLAYER_DAMAGE);
-      this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
-        if (player.active) {
-          player.clearTint();
-        }
-      });
-    }, this);
+    this.events.on(
+      GAME_EVENTS.PLAYER_HIT,
+      (player: Player) => {
+        player.setTint(COLORS.PLAYER_DAMAGE).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
+          if (player.active) {
+            player.clearTint();
+          }
+        });
+      },
+      this
+    );
 
     // 3. Listen to bullet impacts to calculate statistics
-    this.events.on(GAME_EVENTS.BULLET_HIT, () => {
-      this.bulletHits++;
-    }, this);
+    this.events.on(
+      GAME_EVENTS.BULLET_HIT,
+      () => {
+        this.bulletHits++;
+      },
+      this
+    );
 
     // Clean up event bus handlers on scene shutdowns to prevent memory leaks
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

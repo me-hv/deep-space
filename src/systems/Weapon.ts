@@ -21,4 +21,9 @@ export interface Weapon {
    * Returns the count of currently active projectiles.
    */
   getActiveBulletsCount(): number;
+
+  /**
+   * Returns the underlying physics arcade group for collision checking.
+   */
+  getProjectileGroup(): Phaser.Physics.Arcade.Group;
 }

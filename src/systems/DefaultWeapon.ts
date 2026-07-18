@@ -78,4 +78,11 @@ export class DefaultWeapon implements Weapon {
   public getActiveBulletsCount(): number {
     return this.bulletGroup.countActive(true);
   }
+
+  /**
+   * Returns the underlying bullet physics group.
+   */
+  public getProjectileGroup(): Phaser.Physics.Arcade.Group {
+    return this.bulletGroup;
+  }
 }

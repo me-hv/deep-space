@@ -21,7 +21,7 @@ export class EnemySystem {
     this.enemyGroup = scene.physics.add.group({
       classType: Enemy,
       maxSize: ENEMY.POOL_SIZE,
-      runChildUpdate: false, // Updated manually inside our controller update for precision
+      runChildUpdate: false // Updated manually inside our controller update for precision
     });
 
     // Pre-create full pool to eliminate runtime memory allocations
@@ -29,7 +29,7 @@ export class EnemySystem {
       active: false,
       visible: false,
       key: AssetKeys.ENEMY,
-      repeat: ENEMY.POOL_SIZE - 1,
+      repeat: ENEMY.POOL_SIZE - 1
     });
 
     // Listen to decoupled death events to drive stats tracking
@@ -71,7 +71,8 @@ export class EnemySystem {
   private spawnEnemy(player: Player): void {
     // Generate random angle and distance coordinates
     const angle = Math.random() * Math.PI * 2;
-    const distance = ENEMY.SPAWN_MIN_DIST + Math.random() * (ENEMY.SPAWN_MAX_DIST - ENEMY.SPAWN_MIN_DIST);
+    const distance =
+      ENEMY.SPAWN_MIN_DIST + Math.random() * (ENEMY.SPAWN_MAX_DIST - ENEMY.SPAWN_MIN_DIST);
 
     let spawnX = player.x + Math.cos(angle) * distance;
     let spawnY = player.y + Math.sin(angle) * distance;

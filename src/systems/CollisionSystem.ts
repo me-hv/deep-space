@@ -4,6 +4,12 @@ import { Bullet } from '@/entities/Bullet';
 import { Enemy } from '@/entities/Enemy';
 import { GAME_EVENTS } from '@/core/Constants';
 
+type PhysicsObject =
+  | Phaser.Types.Physics.Arcade.GameObjectWithBody
+  | Phaser.Physics.Arcade.Body
+  | Phaser.Physics.Arcade.StaticBody
+  | Phaser.Tilemaps.Tile;
+
 export class CollisionSystem {
   private scene: Phaser.Scene;
   private player: Player;
@@ -33,7 +39,7 @@ export class CollisionSystem {
     this.scene.physics.add.overlap(
       this.bulletGroup,
       this.enemyGroup,
-      this.handleBulletEnemyOverlap as Phaser.Types.Physics.Arcade.CollideCallback,
+      this.handleBulletEnemyOverlap,
       undefined,
       this
     );
@@ -42,7 +48,7 @@ export class CollisionSystem {
     this.scene.physics.add.overlap(
       this.player,
       this.enemyGroup,
-      this.handleEnemyPlayerOverlap as Phaser.Types.Physics.Arcade.CollideCallback,
+      this.handleEnemyPlayerOverlap,
       this.checkPlayerCollisionActive,
       this
     );
@@ -58,7 +64,7 @@ export class CollisionSystem {
   /**
    * Processes overlapping bullets and enemy instances, deducting health and emitting hit events.
    */
-  private handleBulletEnemyOverlap(bulletObj: Phaser.GameObjects.GameObject, enemyObj: Phaser.GameObjects.GameObject): void {
+  private handleBulletEnemyOverlap(bulletObj: PhysicsObject, enemyObj: PhysicsObject): void {
     const bullet = bulletObj as Bullet;
     const enemy = enemyObj as Enemy;
 
@@ -78,7 +84,7 @@ export class CollisionSystem {
   /**
    * Processes collision of an enemy crashing into the player, damaging the player and destroying the enemy.
    */
-  private handleEnemyPlayerOverlap(playerObj: Phaser.GameObjects.GameObject, enemyObj: Phaser.GameObjects.GameObject): void {
+  private handleEnemyPlayerOverlap(playerObj: PhysicsObject, enemyObj: PhysicsObject): void {
     const player = playerObj as Player;
     const enemy = enemyObj as Enemy;
 

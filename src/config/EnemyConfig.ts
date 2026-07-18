@@ -3,7 +3,7 @@ export enum EnemyType {
   FIGHTER = 'FIGHTER',
   TANK = 'TANK',
   SNIPER = 'SNIPER',
-  KAMIKAZE = 'KAMIKAZE',
+  KAMIKAZE = 'KAMIKAZE'
 }
 
 export interface EnemyStats {
@@ -18,30 +18,30 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyStats> = {
     name: 'Scout',
     hp: 20,
     speed: 120,
-    damage: 10,
+    damage: 10
   },
   [EnemyType.FIGHTER]: {
     name: 'Fighter',
     hp: 40,
     speed: 100,
-    damage: 15,
+    damage: 15
   },
   [EnemyType.TANK]: {
     name: 'Tank',
     hp: 100,
     speed: 60,
-    damage: 25,
+    damage: 25
   },
   [EnemyType.SNIPER]: {
     name: 'Sniper',
     hp: 30,
     speed: 80,
-    damage: 20,
+    damage: 20
   },
   [EnemyType.KAMIKAZE]: {
     name: 'Kamikaze',
     hp: 15,
     speed: 200,
-    damage: 30,
-  },
+    damage: 30
+  }
 };

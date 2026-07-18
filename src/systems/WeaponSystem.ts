@@ -60,4 +60,11 @@ export class WeaponSystem {
   public getFireRate(): number {
     return this.activeWeapon.fireRate;
   }
+
+  /**
+   * Returns the physics projectile group of the active weapon.
+   */
+  public getProjectileGroup(): Phaser.Physics.Arcade.Group {
+    return this.activeWeapon.getProjectileGroup();
+  }
 }

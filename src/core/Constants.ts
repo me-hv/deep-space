@@ -4,7 +4,7 @@ export const BG_COLOR = '#020617';
 
 export const COLORS = {
   PLAYER_DAMAGE: 0xff0000,
-  ENEMY_DAMAGE: 0xffffff,
+  ENEMY_DAMAGE: 0xffffff
 } as const;
 
 export const GAME_EVENTS = {
@@ -12,12 +12,12 @@ export const GAME_EVENTS = {
   ENEMY_DIED: 'enemy-died',
   PLAYER_HIT: 'player-hit',
   PLAYER_DIED: 'player-died',
-  BULLET_HIT: 'bullet-hit',
+  BULLET_HIT: 'bullet-hit'
 } as const;
 
 export const WORLD = {
   WIDTH: 4000,
-  HEIGHT: 4000,
+  HEIGHT: 4000
 } as const;
 
 export const PLAYER = {
@@ -25,7 +25,7 @@ export const PLAYER = {
   ACCELERATION: 1600,
   DRAG: 1000,
   MAX_HEALTH: 100,
-  MUZZLE_OFFSET: 30,
+  MUZZLE_OFFSET: 30
 } as const;
 
 export const WEAPONS = {
@@ -35,8 +35,8 @@ export const WEAPONS = {
     SPEED: 800,
     DAMAGE: 10,
     LIFETIME: 2000,
-    POOL_SIZE: 200,
-  },
+    POOL_SIZE: 200
+  }
 } as const;
 
 export const ENEMY = {
@@ -46,5 +46,5 @@ export const ENEMY = {
   SPAWN_MIN_DIST: 600,
   SPAWN_MAX_DIST: 900,
   HIT_FLASH_DURATION: 50,
-  PLAYER_HIT_FLASH: 100,
+  PLAYER_HIT_FLASH: 100
 } as const;
