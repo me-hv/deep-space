@@ -1,5 +1,6 @@
 import { BaseScene } from './BaseScene';
 import { SceneKeys } from '@/core/SceneKeys';
+import { AssetKeys } from '@/core/AssetKeys';
 import { GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
 
 export class PreloadScene extends BaseScene {
@@ -50,13 +51,44 @@ export class PreloadScene extends BaseScene {
       loadingText.destroy();
       percentText.destroy();
     });
-
-    // Mock load some assets if needed or just let it finish immediately.
-    // For now we load no assets, so complete will fire immediately.
   }
 
   create(): void {
+    // Generate dynamic assets prior to entering the game loop
+    this.generateTextures();
+
     // Smooth fade out transition to Menu Scene
     this.transitionTo(SceneKeys.MENU, 600);
+  }
+
+  /**
+   * Generates procedurally drawn placeholder textures.
+   */
+  private generateTextures(): void {
+    const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+
+    // Draw engine flame first (layered behind the ship body)
+    graphics.fillStyle(0xf97316, 0.85); // Orange-500 thruster
+    graphics.beginPath();
+    graphics.moveTo(24, 20);
+    graphics.lineTo(4, 24);
+    graphics.lineTo(24, 28);
+    graphics.closePath();
+    graphics.fillPath();
+
+    // Draw ship body (Triangle pointing right for 0 degree alignment)
+    graphics.fillStyle(0x38bdf8, 1); // Sky-400 wing surfaces
+    graphics.lineStyle(2, 0x0284c7, 1); // Sky-600 outline
+    graphics.beginPath();
+    graphics.moveTo(48, 24);   // Nose tip
+    graphics.lineTo(16, 38);   // Bottom wing tip
+    graphics.lineTo(24, 24);   // Tail indent
+    graphics.lineTo(16, 10);   // Top wing tip
+    graphics.closePath();
+    graphics.fillPath();
+    graphics.strokePath();
+
+    // Generate texture and register in global texture cache
+    graphics.generateTexture(AssetKeys.PLAYER, 64, 48);
   }
 }
