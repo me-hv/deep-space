@@ -98,5 +98,19 @@ export class PreloadScene extends BaseScene {
     bulletGraphics.fillStyle(0xffffff, 1); // Inner solid core
     bulletGraphics.fillRoundedRect(2, 1.5, 12, 3, 1);
     bulletGraphics.generateTexture(AssetKeys.BULLET, 16, 6);
+
+    // Generate red Scout enemy ship texture (triangle pointing right for 0 degree alignment)
+    const enemyGraphics = this.make.graphics();
+    enemyGraphics.fillStyle(0xef4444, 1); // Crimson surfaces
+    enemyGraphics.lineStyle(2, 0xb91c1c, 1); // Dark outline
+    enemyGraphics.beginPath();
+    enemyGraphics.moveTo(40, 20); // Nose tip
+    enemyGraphics.lineTo(10, 32); // Lower wing tip
+    enemyGraphics.lineTo(16, 20); // Tail indent
+    enemyGraphics.lineTo(10, 8); // Upper wing tip
+    enemyGraphics.closePath();
+    enemyGraphics.fillPath();
+    enemyGraphics.strokePath();
+    enemyGraphics.generateTexture(AssetKeys.ENEMY, 48, 40);
   }
 }
