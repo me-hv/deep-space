@@ -1,16 +1,26 @@
 import { BaseScene } from './BaseScene';
 import { SceneKeys } from '@/core/SceneKeys';
 import { AssetKeys } from '@/core/AssetKeys';
-import { WORLD } from '@/core/Constants';
+import { WORLD, GAME_EVENTS, COLORS, ENEMY } from '@/core/Constants';
 import { Player } from '@/entities/Player';
+import { Enemy } from '@/entities/Enemy';
 import { InputManager, PlayerInputState } from '@/managers/InputManager';
 import { WeaponSystem } from '@/systems/WeaponSystem';
+import { EnemySystem } from '@/systems/EnemySystem';
+import { CollisionSystem } from '@/systems/CollisionSystem';
+import { Explosion } from '@/effects/Explosion';
 
 export class GameScene extends BaseScene {
   private player!: Player;
   private inputManager!: InputManager;
   private weaponSystem!: WeaponSystem;
+  private enemySystem!: EnemySystem;
+  private collisionSystem!: CollisionSystem;
+
   private debugText?: Phaser.GameObjects.Text;
+
+  // Bookkeeping accuracy counters
+  private bulletHits = 0;
 
   constructor() {
     super(SceneKeys.GAME);
@@ -27,6 +37,19 @@ export class GameScene extends BaseScene {
     this.createWorld();
     this.weaponSystem = new WeaponSystem(this);
     this.createPlayer();
+    this.enemySystem = new EnemySystem(this);
+
+    // Bind event bus listeners to decouple systems communication
+    this.setupEventListeners();
+
+    // Setup physical collision checks
+    this.collisionSystem = new CollisionSystem(
+      this,
+      this.player,
+      this.weaponSystem.getProjectileGroup(),
+      this.enemySystem.getGroup()
+    );
+
     this.createCamera();
     this.createDebugUI();
   }
@@ -41,11 +64,46 @@ export class GameScene extends BaseScene {
     // 3. Update active weapon configurations and fire projectile ticks
     this.weaponSystem.update(time, delta, this.player, inputState);
 
-    // 4. Update development debug stats panel
+    // 4. Update enemy AI pursuit vectors and spawning triggers
+    this.enemySystem.update(time, delta, this.player);
+
+    // 5. Update development debug stats panel
     this.updateDebugUI(inputState);
 
-    // 5. Update base scene features (like base FPS counters if enabled)
+    // 6. Update base scene features (like base FPS counters if enabled)
     this.updateFpsCounter();
+  }
+
+  /**
+   * Subscribes to central events to drive animations, visual feedback, and counters.
+   */
+  private setupEventListeners(): void {
+    // 1. Listen to enemy deaths to spawn graphic explosions
+    this.events.on(GAME_EVENTS.ENEMY_DIED, (enemy: Enemy) => {
+      new Explosion(this, enemy.x, enemy.y);
+    }, this);
+
+    // 2. Listen to player damage hits to trigger red screen/ship flash overlays
+    this.events.on(GAME_EVENTS.PLAYER_HIT, (player: Player) => {
+      player.setTintFill(COLORS.PLAYER_DAMAGE);
+      this.time.delayedCall(ENEMY.PLAYER_HIT_FLASH, () => {
+        if (player.active) {
+          player.clearTint();
+        }
+      });
+    }, this);
+
+    // 3. Listen to bullet impacts to calculate statistics
+    this.events.on(GAME_EVENTS.BULLET_HIT, () => {
+      this.bulletHits++;
+    }, this);
+
+    // Clean up event bus handlers on scene shutdowns to prevent memory leaks
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(GAME_EVENTS.ENEMY_DIED);
+      this.events.off(GAME_EVENTS.PLAYER_HIT);
+      this.events.off(GAME_EVENTS.BULLET_HIT);
+    });
   }
 
   /**
@@ -135,36 +193,44 @@ export class GameScene extends BaseScene {
     const activeKeysString =
       inputState.activeKeys.length > 0 ? inputState.activeKeys.join(' ') : 'NONE';
 
+    // Player stats
+    const playerHp = Math.max(0, this.player.getHealth());
+
+    // Weapon stats
     const weaponName = this.weaponSystem.getWeaponName();
     const cooldown = Math.round(this.weaponSystem.getCooldownRemaining(this.time.now));
     const activeBullets = this.weaponSystem.getActiveBullets();
-    const poolSize = this.weaponSystem.getPoolSize();
+    const bulletPoolSize = this.weaponSystem.getPoolSize();
     const shotsFired = this.weaponSystem.getShotsFired();
+    const accuracy = shotsFired > 0 ? Math.round((this.bulletHits / shotsFired) * 100) : 0;
+
+    // Enemy stats
+    const activeEnemies = this.enemySystem.getActiveCount();
+    const enemyPoolSize = this.enemySystem.getPoolSize();
+    const spawnedEnemies = this.enemySystem.getSpawnedCount();
+    const destroyedEnemies = this.enemySystem.getDestroyedCount();
 
     this.debugText.setText(
       `FPS: ${fps}\n\n` +
-        'Position\n' +
-        `X: ${posX}\n` +
-        `Y: ${posY}\n\n` +
-        'Velocity\n' +
-        `X: ${velX}\n` +
-        `Y: ${velY}\n\n` +
-        'Speed\n' +
-        `${speed} px/s\n\n` +
-        'Mouse\n' +
-        `${mouseX}, ${mouseY}\n\n` +
-        'Camera\n' +
-        `${camX}, ${camY}\n\n` +
-        'Keys\n' +
-        `${activeKeysString}\n\n` +
+        'Player Status\n' +
+        `HP: ${playerHp} / 100\n` +
+        `Position: ${posX}, ${posY}\n` +
+        `Velocity: ${velX}, ${velY}\n` +
+        `Speed: ${speed} px/s\n\n` +
+        'Aim / Camera\n' +
+        `Mouse: ${mouseX}, ${mouseY}\n` +
+        `Camera: ${camX}, ${camY}\n\n` +
+        'Inputs\n' +
+        `Keys: ${activeKeysString}\n\n` +
         'Weapon\n' +
-        `${weaponName}\n\n` +
-        'Cooldown\n' +
-        `${cooldown} ms\n\n` +
-        'Pool\n' +
-        `${activeBullets} / ${poolSize}\n\n` +
-        'Shots\n' +
-        `${shotsFired}`
+        `Name: ${weaponName}\n` +
+        `Cooldown: ${cooldown} ms\n` +
+        `Accuracy: ${accuracy}% (${this.bulletHits} / ${shotsFired})\n` +
+        `Bullets: ${activeBullets} / ${bulletPoolSize}\n\n` +
+        'Enemies\n' +
+        `Active: ${activeEnemies} / ${enemyPoolSize}\n` +
+        `Spawned: ${spawnedEnemies}\n` +
+        `Destroyed: ${destroyedEnemies}`
     );
   }
 }
