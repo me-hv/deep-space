@@ -28,9 +28,11 @@ import { GameOverOverlay } from '@/ui/GameOverOverlay';
 import { WaveBanner } from '@/ui/WaveBanner';
 import { MobileControls } from '@/ui/MobileControls/MobileControls';
 import { HapticFeedback } from '@/ui/MobileControls/FireButton';
+import { EnvironmentSystem } from '@/systems/EnvironmentSystem';
 
 export class GameScene extends BaseScene {
   private player!: Player;
+  private environmentSystem!: EnvironmentSystem;
   private inputManager!: InputManager;
   private weaponSystem!: WeaponSystem;
   private enemySystem!: EnemySystem;
@@ -135,6 +137,18 @@ export class GameScene extends BaseScene {
     }
 
     const inputState = this.inputManager.getInputState();
+
+    // Update planetary physics, comets, asteroid culling, and twinkling starfields
+    this.environmentSystem.update(time, delta, this.player.x, this.player.y);
+
+    // Zoom camera dynamically near large planets (smooth linear interpolation over 300ms)
+    const debugInfo = this.environmentSystem.getDebugInfo(this.player.x, this.player.y);
+    const l = this.layoutManager.get();
+    const baseZoom = l.cameraZoom;
+    const targetZoomScale = debugInfo.nearestPlanetDistance < 1200 ? 0.92 : 1.0;
+    const targetZoom = baseZoom * targetZoomScale;
+    const currentZoom = this.cameras.main.zoom;
+    this.cameras.main.zoom = Phaser.Math.Linear(currentZoom, targetZoom, 0.08);
 
     this.player.update(inputState);
     this.weaponSystem.update(time, delta, this.player, inputState);
@@ -250,24 +264,7 @@ export class GameScene extends BaseScene {
 
   private createWorld(): void {
     this.physics.world.setBounds(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
-
-    const starGraphics = this.add.graphics();
-    let seed = 12345;
-    const pseudoRandom = () => {
-      const x = Math.sin(seed++) * 10000;
-      return x - Math.floor(x);
-    };
-
-    const starCount = 300;
-    for (let i = 0; i < starCount; i++) {
-      const x = pseudoRandom() * WORLD.WIDTH;
-      const y = pseudoRandom() * WORLD.HEIGHT;
-      const size = 1 + pseudoRandom() * 2;
-      const alpha = 0.2 + pseudoRandom() * 0.6;
-      starGraphics.fillStyle(0xffffff, alpha);
-      starGraphics.fillCircle(x, y, size);
-    }
-    starGraphics.setDepth(-10);
+    this.environmentSystem = new EnvironmentSystem(this);
   }
 
   private createPlayer(): void {
@@ -324,8 +321,12 @@ export class GameScene extends BaseScene {
       .map((b) => `${b.name} (${Math.ceil(b.durationRemaining / 1000)}s)`)
       .join(', ');
 
+    const envInfo = this.environmentSystem.getDebugInfo(this.player.x, this.player.y);
+
     this.debugText.setText(
-      `FPS: ${Math.round(this.game.loop.actualFps)}\n` +
+      `FPS: ${Math.round(this.game.loop.actualFps)} | Env FPS: ${Math.round(this.game.loop.actualFps)}\n` +
+      `Region: ${envInfo.currentRegion} | Nearest: ${envInfo.nearestPlanetName} (${envInfo.nearestPlanetDistance}px)\n` +
+      `Visible Planets: ${envInfo.visiblePlanetsCount} | Loaded Objects: ${envInfo.loadedObjectsCount}\n` +
       `State: ${stateName} | Wave: ${currentWave} (${waveState})\n` +
       `HP: ${this.gameStateManager.getHealth()} | Score: ${this.gameStateManager.getScore()} | Kills: ${this.gameStateManager.getKills()}\n` +
       `Pos: ${Math.round(this.player.x)},${Math.round(this.player.y)} | Speed: ${Math.round(body.velocity.length())}px/s\n` +

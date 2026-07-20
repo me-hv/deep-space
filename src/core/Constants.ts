@@ -46,8 +46,8 @@ export const GAME_EVENTS = {
 } as const;
 
 export const WORLD = {
-  WIDTH: 4000,
-  HEIGHT: 4000
+  WIDTH: 12000,
+  HEIGHT: 12000
 } as const;
 
 export const PLAYER = {
