@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_EVENTS, GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
+import { GAME_EVENTS } from '@/core/Constants';
 import { Colors } from '@/theme/Colors';
 import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
@@ -9,7 +9,7 @@ import { Screen } from '@/ui/ScreenManager';
 
 /**
  * GameOverOverlay — displayed when the player dies.
- * Supports both keyboard (ENTER) and touch (tap anywhere) to restart.
+ * Supports responsive layout rendering.
  */
 export class GameOverOverlay extends Phaser.GameObjects.Container implements Screen {
   private titleText: Phaser.GameObjects.Text;
@@ -20,35 +20,30 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
   private promptText: Phaser.GameObjects.Text;
   private animator: UIAnimator;
 
+  private bg: Phaser.GameObjects.Graphics;
+  private panel: Phaser.GameObjects.Graphics;
+  private divider: Phaser.GameObjects.Graphics;
+
   private enterKey: Phaser.Input.Keyboard.Key | null = null;
   private isShown = false;
+
+  private latestStats = { score: 0, kills: 0, accuracy: 0, time: 0 };
 
   constructor(scene: Phaser.Scene) {
     super(scene, 0, 0);
     this.animator = new UIAnimator(scene);
 
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
+    // Backdrop
+    this.bg = scene.add.graphics();
+    this.add(this.bg);
 
-    // Dark overlay
-    const bg = scene.add.graphics();
-    bg.fillStyle(Colors.hex.bgDeep, 0.88);
-    bg.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    this.add(bg);
-
-    // Panel card
-    const panelW = 460;
-    const panelH = 380;
-    const panel = scene.add.graphics();
-    panel.fillStyle(Colors.hex.bgCard, 1);
-    panel.fillRoundedRect(cx - panelW / 2, cy - panelH / 2, panelW, panelH, UIConstants.radius.lg);
-    panel.lineStyle(2, Colors.hex.danger, 0.4);
-    panel.strokeRoundedRect(cx - panelW / 2, cy - panelH / 2, panelW, panelH, UIConstants.radius.lg);
-    this.add(panel);
+    // Panel
+    this.panel = scene.add.graphics();
+    this.add(this.panel);
 
     // Title
     this.titleText = scene.add
-      .text(cx, cy - 160, UIText.gameOver, {
+      .text(0, 0, UIText.gameOver, {
         fontFamily: Typography.fontMono,
         fontSize: Typography.size['3xl'],
         color: Colors.danger,
@@ -61,10 +56,8 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
     this.add(this.titleText);
 
     // Divider
-    const divider = scene.add.graphics();
-    divider.lineStyle(1, Colors.hex.bgCardBorder, 0.6);
-    divider.lineBetween(cx - panelW / 2 + 30, cy - 110, cx + panelW / 2 - 30, cy - 110);
-    this.add(divider);
+    this.divider = scene.add.graphics();
+    this.add(this.divider);
 
     // Stats
     const statsStyle = {
@@ -74,15 +67,15 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
       align: 'center' as const,
     };
 
-    this.scoreText    = scene.add.text(cx, cy - 70, UIText.finalScore(0), statsStyle).setOrigin(0.5);
-    this.killsText    = scene.add.text(cx, cy - 30, UIText.finalKills(0), statsStyle).setOrigin(0.5);
-    this.accuracyText = scene.add.text(cx, cy + 10, UIText.finalAccuracy(0), statsStyle).setOrigin(0.5);
-    this.timeText     = scene.add.text(cx, cy + 50, UIText.timeSurvived('00', '00'), statsStyle).setOrigin(0.5);
+    this.scoreText    = scene.add.text(0, 0, UIText.finalScore(0), statsStyle).setOrigin(0.5);
+    this.killsText    = scene.add.text(0, 0, UIText.finalKills(0), statsStyle).setOrigin(0.5);
+    this.accuracyText = scene.add.text(0, 0, UIText.finalAccuracy(0), statsStyle).setOrigin(0.5);
+    this.timeText     = scene.add.text(0, 0, UIText.timeSurvived('00', '00'), statsStyle).setOrigin(0.5);
     this.add([this.scoreText, this.killsText, this.accuracyText, this.timeText]);
 
     // Prompt
     this.promptText = scene.add
-      .text(cx, cy + 130, UIText.pressRestart, {
+      .text(0, 0, UIText.pressRestart, {
         fontFamily: Typography.fontMono,
         fontSize: Typography.size.lg,
         color: Colors.primary,
@@ -100,9 +93,74 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
     this.setScrollFactor(0).setDepth(UIConstants.depth.overlay);
     this.setVisible(false).setAlpha(0);
 
+    // Initial Layout build
+    this.rebuildMenu();
+
     scene.events.on(GAME_EVENTS.GAME_OVER, this.show, this);
+    scene.events.on('layout-updated', this.rebuildMenu, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
     scene.add.existing(this);
+  }
+
+  private rebuildMenu(): void {
+    const w = this.scene.scale.width;
+    const h = this.scene.scale.height;
+    const cam = this.scene.cameras.main;
+    const cx = cam.centerX;
+    const cy = cam.centerY;
+    const isPortrait = h > w;
+
+    const panelW = isPortrait ? Math.min(w - 32, 400) : 460;
+    const panelH = isPortrait ? Math.min(h - 64, 420) : 380;
+
+    // Position container at the camera center
+    this.setPosition(cx, cy);
+
+    // 1. Backdrop (centered at 0, 0)
+    this.bg.clear();
+    this.bg.fillStyle(Colors.hex.bgDeep, 0.88);
+    this.bg.fillRect(-cx, -cy, w, h);
+
+    // 2. Panel card (centered at 0, 0)
+    this.panel.clear();
+    const cardBgHex = parseInt(Colors.bgPanel.replace('#', ''), 16);
+    this.panel.fillStyle(cardBgHex, 1);
+    this.panel.fillRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, UIConstants.radius.lg);
+    const borderHex = parseInt(Colors.hex.danger ? '0xef4444' : Colors.danger.replace('#', ''), 16);
+    this.panel.lineStyle(2, borderHex, 0.4);
+    this.panel.strokeRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, UIConstants.radius.lg);
+
+    // 3. Title position (relative to container center)
+    this.titleText.setPosition(0, -panelH / 2 + 40);
+
+    // 4. Divider position (relative to container center)
+    this.divider.clear();
+    const borderLineHex = parseInt(Colors.bgCardBorder.replace('#', ''), 16);
+    this.divider.lineStyle(1, borderLineHex, 0.6);
+    this.divider.lineBetween(-panelW / 2 + 30, -panelH / 2 + 80, panelW / 2 - 30, -panelH / 2 + 80);
+
+    // 5. Stats positions (relative to container center)
+    const step = isPortrait ? 36 : 40;
+    let statY = -panelH / 2 + 120;
+
+    this.scoreText.setPosition(0, statY);
+    statY += step;
+    this.killsText.setPosition(0, statY);
+    statY += step;
+    this.accuracyText.setPosition(0, statY);
+    statY += step;
+    this.timeText.setPosition(0, statY);
+
+    // Update stats texts with current cached stats values
+    this.scoreText.setText(UIText.finalScore(this.latestStats.score));
+    this.killsText.setText(UIText.finalKills(this.latestStats.kills));
+    this.accuracyText.setText(UIText.finalAccuracy(this.latestStats.accuracy));
+    const mm = String(Math.floor(this.latestStats.time / 60)).padStart(2, '0');
+    const ss = String(this.latestStats.time % 60).padStart(2, '0');
+    this.timeText.setText(UIText.timeSurvived(mm, ss));
+
+    // 6. Prompt position (relative to container center)
+    this.promptText.setPosition(0, panelH / 2 - 45);
   }
 
   // ---------------------------------------------------------------------------
@@ -116,19 +174,17 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
     this.isShown = true;
 
     if (stats) {
-      this.scoreText.setText(UIText.finalScore(stats.score));
-      this.killsText.setText(UIText.finalKills(stats.kills));
-      this.accuracyText.setText(UIText.finalAccuracy(stats.accuracy));
-
-      const mm = String(Math.floor(stats.time / 60)).padStart(2, '0');
-      const ss = String(stats.time % 60).padStart(2, '0');
-      this.timeText.setText(UIText.timeSurvived(mm, ss));
+      this.latestStats = stats;
     }
 
     // On touch devices, update prompt text
     if (this.scene.sys.game.device.input.touch) {
       this.promptText.setText(UIText.tapRestart);
+    } else {
+      this.promptText.setText(UIText.pressRestart);
     }
+
+    this.rebuildMenu();
 
     this.setVisible(true);
     this.setAlpha(0);
@@ -184,6 +240,8 @@ export class GameOverOverlay extends Phaser.GameObjects.Container implements Scr
 
   private cleanup(): void {
     this.scene.events.off(GAME_EVENTS.GAME_OVER, this.show, this);
+    this.scene.events.off('layout-updated', this.rebuildMenu, this);
     this.unbindInput();
+    this.destroy(true);
   }
 }

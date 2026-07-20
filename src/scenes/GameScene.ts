@@ -18,9 +18,8 @@ import { WaveSystem } from '@/systems/WaveSystem';
 import { LootSystem } from '@/systems/LootSystem';
 import { PowerUpSystem } from '@/systems/PowerUpSystem';
 
-// New Phase 8 UI
 import { HUD } from '@/ui/HUD/HUD';
-import { LayoutManager } from '@/ui/LayoutManager';
+import { UILayoutManager, UILayout } from '@/ui/UILayoutManager';
 import { ScreenManager } from '@/ui/ScreenManager';
 import { NotificationManager } from '@/ui/NotificationManager';
 import { PauseMenu } from '@/ui/PauseMenu';
@@ -43,7 +42,7 @@ export class GameScene extends BaseScene {
   private powerUpSystem!: PowerUpSystem;
 
   // UI layer
-  private layoutManager!: LayoutManager;
+  private layoutManager!: UILayoutManager;
   private screenManager!: ScreenManager;
   private hud!: HUD;
   private mobileControls?: MobileControls;
@@ -62,7 +61,7 @@ export class GameScene extends BaseScene {
     this.cameraManager.fadeIn(600);
 
     // --- Infrastructure ---
-    this.layoutManager = new LayoutManager(this);
+    this.layoutManager = new UILayoutManager(this);
     this.screenManager = new ScreenManager(this);
     this.inputManager = new InputManager(this);
 
@@ -88,7 +87,7 @@ export class GameScene extends BaseScene {
 
     // Mobile controls — only spawn on touch devices
     if (this.sys.game.device.input.touch) {
-      this.mobileControls = new MobileControls(this);
+      this.mobileControls = new MobileControls(this, this.layoutManager);
     }
 
     // --- Overlays (registered with ScreenManager) ---
@@ -103,7 +102,7 @@ export class GameScene extends BaseScene {
     );
     this.screenManager.register('pause', pauseMenu);
 
-    const settingsOverlay = new SettingsOverlay(this, () => this.screenManager.show('pause'));
+    const settingsOverlay = new SettingsOverlay(this, this.layoutManager, () => this.screenManager.show('pause'));
     this.screenManager.register('settings', settingsOverlay);
 
     // --- Physics & Collision ---
@@ -228,6 +227,10 @@ export class GameScene extends BaseScene {
       HapticFeedback.powerup();
     }, this);
 
+    this.events.on('layout-updated', (l: UILayout) => {
+      this.cameraManager.setResponsiveZoom(l.cameraZoom, l.cameraDeadzone.x, l.cameraDeadzone.y);
+    });
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(GAME_EVENTS.ENEMY_DIED);
       this.events.off(GAME_EVENTS.PLAYER_HIT);
@@ -236,6 +239,7 @@ export class GameScene extends BaseScene {
       this.events.off(GAME_EVENTS.REQUEST_RESTART);
       this.events.off(GAME_EVENTS.GAME_RESTARTED);
       this.events.off(GAME_EVENTS.POWERUP_COLLECTED);
+      this.events.off('layout-updated');
       this.escKey?.off('down');
     });
   }
@@ -276,19 +280,19 @@ export class GameScene extends BaseScene {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
     cam.startFollow(this.player, true, 0.08, 0.08);
-    cam.setDeadzone(100, 100);
+    const l = this.layoutManager.get();
+    cam.setZoom(l.cameraZoom);
+    cam.setDeadzone(l.cameraDeadzone.x, l.cameraDeadzone.y);
   }
 
   private createDebugUI(): void {
-    if (!import.meta.env.DEV) return;
-    
     // Background graphic for debug panel
     this.debugBg = this.add.graphics();
     this.debugBg.setScrollFactor(0).setDepth(9998);
 
-    // Text label with monospace font, positioned below the TopLeft card
+    // Text label with monospace font
     this.debugText = this.add
-      .text(12 + 10, 140 + 10, '', {
+      .text(0, 0, '', {
         fontFamily: '\'JetBrains Mono\', \'Courier New\', Courier, monospace',
         fontSize: '12px',
         color: '#60a5fa', // Muted blue
@@ -300,6 +304,16 @@ export class GameScene extends BaseScene {
 
   private updateDebugUI(inputState: PlayerInputState): void {
     if (!this.debugText || !this.player?.body || !this.debugBg) return;
+
+    const l = this.layoutManager.get();
+    if (!l.debugVisible) {
+      this.debugText.setVisible(false);
+      this.debugBg.setVisible(false);
+      return;
+    }
+
+    this.debugText.setVisible(true);
+    this.debugBg.setVisible(true);
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const stateName = GameState[this.gameStateManager.getState()];
@@ -323,14 +337,18 @@ export class GameScene extends BaseScene {
       `Gamepad: ${this.inputManager.isGamepadConnected() ? this.inputManager.getGamepadId().slice(0, 28) : 'none'}`
     );
 
+    // Position debug text dynamically below HUD
+    const startX = l.anchors.topLeft.x;
+    const startY = l.anchors.topLeft.y + (l.isPortrait ? l.healthBarHeight + 20 : 120);
+    this.debugText.setPosition(startX + 10, startY + 10);
+
     const bounds = this.debugText.getBounds();
     this.debugBg.clear();
     // Background: rgba(0,0,0,0.45)
     this.debugBg.fillStyle(0x000000, 0.45);
-    // 10px padding on all sides of text, meaning bounds.width + 20, bounds.height + 20
-    this.debugBg.fillRoundedRect(12, 140, bounds.width + 20, bounds.height + 20, 8);
+    this.debugBg.fillRoundedRect(startX, startY, bounds.width + 20, bounds.height + 20, 8);
     // Border outline in muted dark blue
     this.debugBg.lineStyle(1.5, 0x1e3a8a, 0.4);
-    this.debugBg.strokeRoundedRect(12, 140, bounds.width + 20, bounds.height + 20, 8);
+    this.debugBg.strokeRoundedRect(startX, startY, bounds.width + 20, bounds.height + 20, 8);
   }
 }

@@ -50,11 +50,11 @@ export const UIConstants = {
   // --- Mobile Controls ---
   joystick: {
     baseRadius:   70,
-    thumbRadius:  28,
+    thumbRadius:  30,
     deadzone:     12,
   },
   fireButton: {
-    radius: 55,
+    radius: 60,
   },
 
   // --- Border Radii ---

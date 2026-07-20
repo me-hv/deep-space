@@ -5,6 +5,7 @@ import { PLAYER, GAME_EVENTS } from '@/core/Constants';
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private health: number = PLAYER.MAX_HEALTH;
   private isDead: boolean = false;
+  private engineFlame: Phaser.GameObjects.Image | null = null;
 
   // Phase 7 Buff fields
   private speedMultiplier = 1.0;
@@ -17,18 +18,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
+    // Instantiate dynamic engine flame
+    this.engineFlame = scene.add.image(x, y, 'engine_flame');
+    this.engineFlame.setDepth(this.depth - 1);
+
     // Configure Phaser Arcade Physics Body settings
     if (this.body) {
       const body = this.body as Phaser.Physics.Arcade.Body;
       body.setCollideWorldBounds(true);
       body.setMaxVelocity(PLAYER.MAX_SPEED, PLAYER.MAX_SPEED);
       body.setDrag(PLAYER.DRAG, PLAYER.DRAG);
+      // Retain the original collision size of 64x48 to satisfy visual-only scaling
+      body.setSize(64, 48, true);
     }
   }
 
-  /**
-   * Updates player physics locomotion and aiming angle using input payloads.
-   */
   public update(inputState: PlayerInputState): void {
     if (this.isDead || !this.body) return;
 
@@ -59,13 +63,39 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // 2. Aim Rotation Calculations
     const targetAngle = Phaser.Math.Angle.Between(this.x, this.y, inputState.aimX, inputState.aimY);
     this.rotation = targetAngle;
+
+    // 3. Animate and Position Engine Flame
+    if (this.engineFlame) {
+      const offset = -35; // Position exactly behind the exhaust nozzle
+      const flameX = this.x + Math.cos(this.rotation) * offset;
+      const flameY = this.y + Math.sin(this.rotation) * offset;
+      this.engineFlame.setPosition(flameX, flameY);
+      this.engineFlame.setRotation(this.rotation);
+      this.engineFlame.setDepth(this.depth - 1);
+      this.engineFlame.setVisible(this.visible && !this.isDead);
+
+      // Pulse animation using sin wave
+      const time = this.scene.time.now;
+      const pulse = 1.0 + Math.sin(time * 0.035) * 0.15;
+
+      if (inputState.isFiring) {
+        this.engineFlame.setScale(1.7 * pulse, 1.3);
+        this.engineFlame.setTint(0xff7700); // Bright orange-red firing
+      } else if (moveX !== 0 || moveY !== 0) {
+        this.engineFlame.setScale(1.3 * pulse, 1.0);
+        this.engineFlame.setTint(0xffaa00); // Regular orange moving
+      } else {
+        this.engineFlame.setScale(0.8 * pulse, 0.7);
+        this.engineFlame.setTint(0xff4400); // Small dim idle flame
+      }
+    }
   }
 
   /**
    * Returns the exact coordinates of the player's front muzzle mount.
    */
   public getWeaponMuzzlePosition(): Phaser.Math.Vector2 {
-    const offset = PLAYER.MUZZLE_OFFSET;
+    const offset = 34; // Adjusted for visual nose length change (34px from center of 80px body)
     return new Phaser.Math.Vector2(
       this.x + Math.cos(this.rotation) * offset,
       this.y + Math.sin(this.rotation) * offset
@@ -110,15 +140,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.isDead) return;
     this.isDead = true;
     this.setVisible(false);
+    if (this.engineFlame) {
+      this.engineFlame.setVisible(false);
+    }
     if (this.body) {
       const body = this.body as Phaser.Physics.Arcade.Body;
       body.setEnable(false);
     }
   }
 
-  /**
-   * Revive the player ship at a specified location, resetting buff variables.
-   */
   public respawn(x: number, y: number): void {
     this.isDead = false;
     this.health = PLAYER.MAX_HEALTH;
@@ -128,6 +158,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setSpeedMultiplier(1.0);
 
     this.setVisible(true);
+    if (this.engineFlame) {
+      this.engineFlame.setVisible(true);
+      this.engineFlame.setPosition(x, y);
+    }
     this.setPosition(x, y);
     this.scene.events.emit(GAME_EVENTS.HEALTH_CHANGED, this.health);
     if (this.body) {
@@ -135,6 +169,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       body.setEnable(true);
       body.reset(x, y);
     }
+  }
+
+  public destroy(fromScene?: boolean): void {
+    if (this.engineFlame) {
+      this.engineFlame.destroy();
+      this.engineFlame = null;
+    }
+    super.destroy(fromScene);
   }
 
   /* --- BUFF ACCESSORS --- */

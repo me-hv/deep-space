@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_EVENTS, GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
+import { GAME_EVENTS } from '@/core/Constants';
 import { Colors } from '@/theme/Colors';
 import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
@@ -7,8 +7,8 @@ import { UIConstants } from '@/theme/UIConstants';
 /**
  * WaveBanner — animated announcement banner shown at start / complete of waves.
  *
- * Appears, slides + fades in, displays for 3 seconds, then slides + fades out.
- * Uses the centralized theme tokens and UIAnimator principles.
+ * Appears at top-center, slides + fades in, displays for 2 seconds, then fades out.
+ * Reads scene.scale.width/height at runtime — never hardcoded positions.
  */
 export class WaveBanner extends Phaser.GameObjects.Container {
   private topLine: Phaser.GameObjects.Text;
@@ -18,34 +18,36 @@ export class WaveBanner extends Phaser.GameObjects.Container {
   private activeTween: Phaser.Tweens.Tween | null = null;
   private activeDelay: Phaser.Time.TimerEvent | null = null;
 
-  private readonly centerY = GAME_HEIGHT / 2 - 80;
-  private readonly slideDistance = 40;
+  private readonly slideDistance = 30;
 
   constructor(scene: Phaser.Scene) {
-    super(scene, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 80);
+    super(scene, scene.scale.width / 2, scene.scale.height * 0.18);
+
+    // Determine if this is a small screen (portrait mobile)
+    const isSmall = scene.scale.height > scene.scale.width;
 
     const borderStyle = {
       fontFamily: Typography.fontMono,
-      fontSize: Typography.size.lg,
+      fontSize: isSmall ? Typography.size.md : Typography.size.lg,
       color: Colors.primary,
       fontStyle: Typography.weight.bold,
     };
 
-    // 1. Draw top border line
-    this.topLine = scene.add.text(0, -45, '====================', borderStyle).setOrigin(0.5);
+    // 1. Top border line
+    this.topLine = scene.add.text(0, -35, '══════════════════', borderStyle).setOrigin(0.5);
     this.add(this.topLine);
 
-    // 2. Huge banner text (Huge size: '4xl')
+    // 2. Banner text
     this.bannerText = scene.add.text(0, 0, 'WAVE 1', {
       fontFamily: Typography.fontMono,
-      fontSize: Typography.size['4xl'],
+      fontSize: isSmall ? Typography.size['2xl'] : Typography.size['3xl'],
       color: Colors.textPrimary,
       fontStyle: Typography.weight.bold,
     }).setOrigin(0.5);
     this.add(this.bannerText);
 
-    // 3. Draw bottom border line
-    this.bottomLine = scene.add.text(0, 45, '====================', borderStyle).setOrigin(0.5);
+    // 3. Bottom border line
+    this.bottomLine = scene.add.text(0, 35, '══════════════════', borderStyle).setOrigin(0.5);
     this.add(this.bottomLine);
 
     this.setScrollFactor(0).setDepth(UIConstants.depth.waveBanner as number);
@@ -56,57 +58,72 @@ export class WaveBanner extends Phaser.GameObjects.Container {
     scene.events.on(GAME_EVENTS.WAVE_COMPLETED, this.announceWaveCompleted, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
 
+    // Reposition on resize
+    scene.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
+
     scene.add.existing(this);
+  }
+
+  private onResize(): void {
+    const w = this.scene.scale.width;
+    const h = this.scene.scale.height;
+    const isSmall = h > w;
+
+    // Update position — top center, below health bar area
+    this.setPosition(w / 2, h * 0.18);
+
+    // Scale down text on mobile
+    this.bannerText.setFontSize(isSmall ? Typography.size['2xl'] : Typography.size['3xl']);
+    this.topLine.setFontSize(isSmall ? Typography.size.md : Typography.size.lg);
+    this.bottomLine.setFontSize(isSmall ? Typography.size.md : Typography.size.lg);
   }
 
   private announceWaveStarted(waveNumber: number): void {
     this.bannerText.setText(`WAVE ${waveNumber}`);
     this.bannerText.setColor(Colors.textPrimary);
-    
-    // Wave starting: wave color (Cyan/Primary)
     this.topLine.setColor(Colors.primary);
     this.bottomLine.setColor(Colors.primary);
-
     this.playSlideAnimation();
   }
 
   private announceWaveCompleted(): void {
     this.bannerText.setText('WAVE COMPLETE');
-    this.bannerText.setColor(Colors.warning); // Yellow for complete
+    this.bannerText.setColor(Colors.warning);
     this.topLine.setColor(Colors.warning);
     this.bottomLine.setColor(Colors.warning);
-
     this.playSlideAnimation();
   }
 
   /**
-   * Slides in from above, pauses on screen, then slides out downwards.
-   * Total animation lifecycle takes exactly 3.0 seconds.
+   * Slides in from above, pauses on screen, then fades out.
+   * Total animation lifecycle: ~2.0 seconds.
    */
   private playSlideAnimation(): void {
     this.stopAnimations();
 
+    const w = this.scene.scale.width;
+    const h = this.scene.scale.height;
+    const targetY = h * 0.18;
+
     this.setVisible(true);
     this.setAlpha(0);
-    // Start above target position
-    this.setPosition(GAME_WIDTH / 2, this.centerY - this.slideDistance);
+    this.setPosition(w / 2, targetY - this.slideDistance);
 
-    // 1. Slide + Fade In (400ms)
+    // 1. Slide + Fade In (300ms)
     this.activeTween = this.scene.tweens.add({
       targets: this,
-      y: this.centerY,
+      y: targetY,
       alpha: 1,
-      duration: 400,
+      duration: 300,
       ease: 'Cubic.easeOut',
       onComplete: () => {
-        // 2. Display on screen (2200ms)
-        this.activeDelay = this.scene.time.delayedCall(2200, () => {
-          // 3. Slide + Fade Out downwards (400ms)
+        // 2. Display on screen (1400ms)
+        this.activeDelay = this.scene.time.delayedCall(1400, () => {
+          // 3. Fade Out (300ms)
           this.activeTween = this.scene.tweens.add({
             targets: this,
-            y: this.centerY + this.slideDistance,
             alpha: 0,
-            duration: 400,
+            duration: 300,
             ease: 'Cubic.easeIn',
             onComplete: () => {
               this.setVisible(false);
@@ -132,6 +149,7 @@ export class WaveBanner extends Phaser.GameObjects.Container {
   private cleanup(): void {
     this.scene.events.off(GAME_EVENTS.WAVE_STARTED, this.announceWaveStarted, this);
     this.scene.events.off(GAME_EVENTS.WAVE_COMPLETED, this.announceWaveCompleted, this);
+    this.scene.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.stopAnimations();
   }
 }

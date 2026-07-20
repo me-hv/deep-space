@@ -6,7 +6,7 @@ import { UIConstants } from '@/theme/UIConstants';
 import { Spacing } from '@/theme/Spacing';
 import { UIText } from '@/theme/UIText';
 import { PowerUpType, POWER_UP_CONFIGS } from '@/config/PowerUpConfig';
-import { LayoutManager } from '@/ui/LayoutManager';
+import { UILayoutManager } from '@/ui/UILayoutManager';
 
 interface ToastNotification {
   container: Phaser.GameObjects.Container;
@@ -17,17 +17,17 @@ interface ToastNotification {
 /**
  * NotificationManager — animated slide-in/fade-out toast system.
  *
- * Notifications appear in the bottom-right corner, stack vertically,
- * and auto-dismiss after a configurable duration. All triggered by events.
+ * Portrait: Notifications appear top-center, stacking downward.
+ * Desktop: Notifications appear bottom-right, stacking upward.
  */
 export class NotificationManager {
   private scene: Phaser.Scene;
-  private layout: LayoutManager;
+  private layoutMgr: UILayoutManager;
   private queue: ToastNotification[] = [];
 
-  constructor(scene: Phaser.Scene, layout: LayoutManager) {
+  constructor(scene: Phaser.Scene, layoutMgr: UILayoutManager) {
     this.scene = scene;
-    this.layout = layout;
+    this.layoutMgr = layoutMgr;
 
     // Bind to gameplay events
     scene.events.on(GAME_EVENTS.POWERUP_COLLECTED, this.onPowerupCollected, this);
@@ -68,32 +68,24 @@ export class NotificationManager {
   // Core display logic
   // ---------------------------------------------------------------------------
 
-  /**
-   * Creates and animates a toast notification.
-   */
   public show(message: string, color: string = Colors.textPrimary): void {
-    // Cap maximum visible notifications
     if (this.queue.length >= UIConstants.notification.maxVisible) {
       const oldest = this.queue.shift();
       if (oldest) this.destroyNotification(oldest);
     }
 
-    const W = Spacing.notificationWidth;
+    const l = this.layoutMgr.get();
+    const W = Math.min(Spacing.notificationWidth, l.width - l.margin * 2);
     const H = 38;
     const gap = Spacing.notificationGap;
 
-    // Timer (BottomRightHUD) occupies approx 30px of height.
-    // Stack toasts above it, newest at bottom.
-    const timerReservedHeight = 36;
-    const baseY =
-      this.layout.bottomY() -
-      timerReservedHeight -
-      gap -
-      this.queue.length * (H + gap);
+    const timerTopY = l.isPortrait
+      ? (l.fireButtonPosition.y - (l.fireButtonSize / 2) - l.gap - 30 - 35)
+      : (l.anchors.bottomRight.y - 30);
 
-    // Slide in from off-screen right
-    const targetX = this.layout.rightX() - W;
-    const startX  = targetX + W + 20; // start just outside right edge
+    const targetX = l.anchors.bottomRight.x - W;
+    const startX = targetX + W + 20;
+    const baseY = timerTopY - gap - H - this.queue.length * (H + gap);
 
     const container = this.scene.add.container(startX, baseY);
     container.setScrollFactor(0).setDepth(UIConstants.depth.notification).setAlpha(0);
@@ -125,7 +117,7 @@ export class NotificationManager {
     const notification: ToastNotification = { container, bg, text };
     this.queue.push(notification);
 
-    // Slide in + fade in
+    // Slide in from right and fade in
     this.scene.tweens.add({
       targets: container,
       x: targetX,
@@ -133,7 +125,6 @@ export class NotificationManager {
       duration: UIConstants.duration.normal,
       ease: 'Cubic.easeOut',
       onComplete: () => {
-        // Wait then fade out
         this.scene.time.delayedCall(UIConstants.notification.lifetime, () => {
           this.scene.tweens.add({
             targets: container,

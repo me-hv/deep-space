@@ -1,13 +1,19 @@
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SceneKeys } from '@/core/SceneKeys';
-import { GAME_WIDTH, GAME_HEIGHT } from '@/core/Constants';
 import { Colors } from '@/theme/Colors';
 import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
 import { UIText } from '@/theme/UIText';
 
 export class MenuScene extends BaseScene {
+  private stars!: Phaser.GameObjects.Graphics;
+  private titleText!: Phaser.GameObjects.Text;
+  private taglineText!: Phaser.GameObjects.Text;
+  private promptText!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
+  private versionText!: Phaser.GameObjects.Text;
+
   constructor() {
     super(SceneKeys.MENU);
   }
@@ -15,21 +21,12 @@ export class MenuScene extends BaseScene {
   create(): void {
     this.fadeIn(600);
 
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
-
-    // Starfield background
-    const stars = this.add.graphics();
-    let seed = 99887;
-    const rng = () => { const x = Math.sin(seed++) * 10000; return x - Math.floor(x); };
-    for (let i = 0; i < 150; i++) {
-      stars.fillStyle(0xffffff, 0.1 + rng() * 0.4);
-      stars.fillCircle(rng() * GAME_WIDTH, rng() * GAME_HEIGHT, 0.8 + rng() * 1.8);
-    }
-    stars.setDepth(-10);
+    // Background stars graphic
+    this.stars = this.add.graphics();
+    this.stars.setDepth(-10);
 
     // --- Title ---
-    this.add.text(cx, cy - 100, UIText.gameTitle, {
+    this.titleText = this.add.text(0, 0, UIText.gameTitle, {
       fontFamily: Typography.fontMono,
       fontSize: Typography.size['4xl'],
       color: Colors.primary,
@@ -38,8 +35,8 @@ export class MenuScene extends BaseScene {
       align: 'center',
     }).setOrigin(0.5);
 
-    // Subtitle / tagline
-    this.add.text(cx, cy - 32, '── TOP-DOWN ARCADE SHOOTER ──', {
+    // Tagline
+    this.taglineText = this.add.text(0, 0, '── TOP-DOWN ARCADE SHOOTER ──', {
       fontFamily: Typography.fontMono,
       fontSize: Typography.size.base,
       color: Colors.textMuted,
@@ -50,7 +47,7 @@ export class MenuScene extends BaseScene {
     const isTouchDevice = this.sys.game.device.input.touch;
     const promptMsg = isTouchDevice ? UIText.tapStart : UIText.pressStart;
 
-    const promptText = this.add.text(cx, cy + 60, promptMsg, {
+    this.promptText = this.add.text(0, 0, promptMsg, {
       fontFamily: Typography.fontMono,
       fontSize: Typography.size.xl,
       color: Colors.textPrimary,
@@ -63,7 +60,7 @@ export class MenuScene extends BaseScene {
 
     // Blink animation
     this.tweens.add({
-      targets: promptText,
+      targets: this.promptText,
       alpha: 0.2,
       duration: UIConstants.duration.verySlow,
       yoyo: true,
@@ -72,28 +69,29 @@ export class MenuScene extends BaseScene {
     });
 
     // Controls hint
-    if (!isTouchDevice) {
-      this.add.text(cx, cy + 130, 'WASD / Arrow Keys — Move    Mouse — Aim    Click / Space — Fire', {
-        fontFamily: Typography.fontMono,
-        fontSize: Typography.size.xs,
-        color: Colors.textMuted,
-        align: 'center',
-      }).setOrigin(0.5);
-    } else {
-      this.add.text(cx, cy + 130, 'Left side — Move    Right side — Fire', {
-        fontFamily: Typography.fontMono,
-        fontSize: Typography.size.xs,
-        color: Colors.textMuted,
-        align: 'center',
-      }).setOrigin(0.5);
-    }
+    const hintMsg = isTouchDevice
+      ? 'Left side — Move    Right side — Fire'
+      : 'WASD / Arrow Keys — Move    Mouse — Aim    Click / Space — Fire';
+
+    this.hintText = this.add.text(0, 0, hintMsg, {
+      fontFamily: Typography.fontMono,
+      fontSize: Typography.size.xs,
+      color: Colors.textMuted,
+      align: 'center',
+    }).setOrigin(0.5);
 
     // Version
-    this.add.text(GAME_WIDTH - 20, GAME_HEIGHT - 20, UIText.version, {
+    this.versionText = this.add.text(0, 0, UIText.version, {
       fontFamily: Typography.fontMono,
       fontSize: Typography.size.xs,
       color: Colors.textMuted,
     }).setOrigin(1, 1);
+
+    // Initial positioning
+    this.updateLayout();
+
+    // Listen to resize
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.updateLayout, this);
 
     // --- Input: Keyboard ENTER ---
     const enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
@@ -101,6 +99,42 @@ export class MenuScene extends BaseScene {
 
     // --- Input: Touch / Click anywhere ---
     this.input.once(Phaser.Input.Events.POINTER_UP, () => this.startGame());
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.updateLayout, this);
+    });
+  }
+
+  private updateLayout(): void {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const isPortrait = h > w;
+
+    // Reposition Text Elements
+    this.titleText.setPosition(cx, cy - (isPortrait ? 120 : 100));
+    this.titleText.setFontSize(isPortrait ? parseInt(Typography.size['2xl'], 10) || 32 : parseInt(Typography.size['4xl'], 10) || 64);
+
+    this.taglineText.setPosition(cx, cy - (isPortrait ? 52 : 32));
+    this.taglineText.setFontSize(isPortrait ? parseInt(Typography.size.xs, 10) || 12 : parseInt(Typography.size.base, 10) || 15);
+
+    this.promptText.setPosition(cx, cy + (isPortrait ? 80 : 60));
+    this.promptText.setFontSize(isPortrait ? parseInt(Typography.size.md, 10) || 16 : parseInt(Typography.size.xl, 10) || 28);
+
+    this.hintText.setPosition(cx, cy + (isPortrait ? 160 : 130));
+    this.hintText.setFontSize(isPortrait ? 10 : parseInt(Typography.size.xs, 10) || 11);
+
+    this.versionText.setPosition(w - 20, h - 20);
+
+    // Re-draw background stars
+    this.stars.clear();
+    let seed = 99887;
+    const rng = () => { const x = Math.sin(seed++) * 10000; return x - Math.floor(x); };
+    for (let i = 0; i < 150; i++) {
+      this.stars.fillStyle(0xffffff, 0.1 + rng() * 0.4);
+      this.stars.fillCircle(rng() * w, rng() * h, 0.8 + rng() * 1.8);
+    }
   }
 
   private startGame(): void {

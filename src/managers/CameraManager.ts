@@ -97,6 +97,14 @@ export class CameraManager {
     this.zoomTo(1.0, duration);
   }
 
+  /**
+   * Set responsive zoom and camera deadzone.
+   */
+  setResponsiveZoom(targetZoom: number, deadzoneX: number, deadzoneY: number, duration = 600): void {
+    this.zoomTo(targetZoom, duration);
+    this.camera.setDeadzone(deadzoneX, deadzoneY);
+  }
+
   // ---------------------------------------------------------------------------
   // Slow-motion
   // ---------------------------------------------------------------------------

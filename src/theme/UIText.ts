@@ -64,9 +64,15 @@ export const UIText = {
   controlGamepad:   'Gamepad',
   close:            'CLOSE',
 
-  // --- Rotate Device ---
-  rotateTitle:   'ROTATE DEVICE',
-  rotateMessage: 'Please rotate your device to landscape mode.',
+  // --- Settings (Phase 9 additions) ---
+  hudScale:         'HUD Scale',
+  controlSize:      'Control Size',
+  cameraZoom:       'Camera Zoom',
+  debug:            'Debug',
+  small:            'SMALL',
+  medium:           'MEDIUM',
+  large:            'LARGE',
+  auto:             'AUTO',
 
   // --- Debug ---
   debugTitle:    'DEBUG',

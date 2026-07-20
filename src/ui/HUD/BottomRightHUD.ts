@@ -3,7 +3,8 @@ import { GAME_EVENTS } from '@/core/Constants';
 import { Colors } from '@/theme/Colors';
 import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
-import { LayoutManager } from '@/ui/LayoutManager';
+import { Spacing } from '@/theme/Spacing';
+import { UILayoutManager, UILayout } from '@/ui/UILayoutManager';
 
 /**
  * BottomRightHUD — clean, isolated survival timer.
@@ -13,10 +14,14 @@ import { LayoutManager } from '@/ui/LayoutManager';
  */
 export class BottomRightHUD extends Phaser.GameObjects.Container {
   private timerValue: Phaser.GameObjects.Text;
+  private bgPanel: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, layout: LayoutManager) {
-    const anchor = layout.anchors.bottomRight;
-    super(scene, anchor.x, anchor.y);
+  constructor(scene: Phaser.Scene, layoutMgr: UILayoutManager) {
+    const l = layoutMgr.get();
+    super(scene, l.anchors.bottomRight.x, l.anchors.bottomRight.y);
+
+    this.bgPanel = scene.add.graphics();
+    this.add(this.bgPanel);
 
     // Render only the timer value (no labels) right-and-bottom aligned
     this.timerValue = scene.add
@@ -32,15 +37,35 @@ export class BottomRightHUD extends Phaser.GameObjects.Container {
     this.setScrollFactor(0).setDepth(UIConstants.depth.hud as number);
     (scene.add as unknown as { existing: (go: unknown) => void }).existing(this);
 
+    this.updateLayout(l);
+
     scene.events.on(GAME_EVENTS.TIMER_TICK, this.onTimerTick, this);
     scene.events.on(GAME_EVENTS.GAME_RESTARTED, this.onRestart, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     // Responsive repositioning
-    scene.events.on('layout-updated', () => {
-      const a = layout.anchors.bottomRight;
-      this.setPosition(a.x, a.y);
+    scene.events.on('layout-updated', (newLayout: UILayout) => {
+      this.updateLayout(newLayout);
     });
+  }
+
+  private updateLayout(l: UILayout): void {
+    if (l.isPortrait) {
+      const posY = l.fireButtonPosition.y - (l.fireButtonSize / 2) - l.gap - 30;
+      this.setPosition(l.anchors.bottomRight.x, posY);
+      this.timerValue.setFontSize(parseInt(Typography.size.xl, 10) || 20);
+      
+      this.bgPanel.clear();
+      const bgHex = parseInt(Colors.bgPanel.replace('#', ''), 16);
+      this.bgPanel.fillStyle(bgHex, 0.5);
+      // Box width ~80, height ~35. Let's draw it based on the text size.
+      // Since origin is (1,1), the box should go from -80 to 0 in X, and -40 to 0 in Y.
+      this.bgPanel.fillRoundedRect(-90, -40, 90, 40, Spacing.borderRadius);
+    } else {
+      this.setPosition(l.anchors.bottomRight.x, l.anchors.bottomRight.y);
+      this.timerValue.setFontSize(parseInt(Typography.size.lg, 10) || 18);
+      this.bgPanel.clear(); // No panel on desktop
+    }
   }
 
   private onTimerTick(seconds: number): void {

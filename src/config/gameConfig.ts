@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH, GAME_HEIGHT, BG_COLOR } from '@/core/Constants';
+import { BG_COLOR } from '@/core/Constants';
 import { BootScene } from '@/scenes/BootScene';
 import { PreloadScene } from '@/scenes/PreloadScene';
 import { MenuScene } from '@/scenes/MenuScene';
@@ -9,15 +9,10 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'app',
 
-  // Internal game resolution — fixed 16:9, consistent world area across all devices.
-  // Phaser.Scale.FIT letterboxes this into the available viewport.
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
-
   backgroundColor: BG_COLOR,
 
   scale: {
-    mode: Phaser.Scale.FIT,
+    mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
     // Round canvas size to nearest integer pixel for crispness
     autoRound: true,

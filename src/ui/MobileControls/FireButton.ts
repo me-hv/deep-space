@@ -17,17 +17,18 @@ export class FireButton {
 
   private centerX: number;
   private centerY: number;
-  private readonly RADIUS = UIConstants.fireButton.radius;
+  private RADIUS: number;
 
   private activePointerId: number | null = null;
   private _isFiring = false;
 
   private pulseTween?: Phaser.Tweens.Tween;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, radius: number) {
     this.scene = scene;
     this.centerX = x;
     this.centerY = y;
+    this.RADIUS = radius;
 
     this.graphic = scene.add.graphics();
     this.drawIdle();
@@ -136,6 +137,14 @@ export class FireButton {
   public setPosition(x: number, y: number): void {
     this.centerX = x;
     this.centerY = y;
+    this.drawIdle();
+    this.label.setPosition(x, y);
+  }
+
+  public updateLayout(x: number, y: number, radius: number): void {
+    this.centerX = x;
+    this.centerY = y;
+    this.RADIUS = radius;
     this.drawIdle();
     this.label.setPosition(x, y);
   }

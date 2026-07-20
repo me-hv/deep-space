@@ -5,7 +5,7 @@ import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
 import { Spacing } from '@/theme/Spacing';
 import { UIText } from '@/theme/UIText';
-import { LayoutManager } from '@/ui/LayoutManager';
+import { UILayoutManager, UILayout } from '@/ui/UILayoutManager';
 import { ActiveBuff } from '@/systems/PowerUpSystem';
 
 /**
@@ -26,13 +26,12 @@ export class BottomLeftHUD extends Phaser.GameObjects.Container {
   private activeStatus = 'READY';
   private statusColor: string = Colors.success;
 
-  private readonly cardWidth = 240;
-  private readonly cardHeight = 85;
+  private cardWidth = 240;
+  private cardHeight = 85;
 
-  constructor(scene: Phaser.Scene, layout: LayoutManager) {
-    const pos = layout.bottomLeft();
-    // Offset y to position the card above the bottom-left anchor
-    super(scene, pos.x, pos.y - 85);
+  constructor(scene: Phaser.Scene, layoutMgr: UILayoutManager) {
+    const l = layoutMgr.get();
+    super(scene, l.anchors.bottomLeft.x, l.anchors.bottomLeft.y - 85);
 
     // 1. Background Graphics
     this.cardBg = scene.add.graphics();
@@ -68,8 +67,7 @@ export class BottomLeftHUD extends Phaser.GameObjects.Container {
     this.setScrollFactor(0).setDepth(UIConstants.depth.hud as number);
     (scene.add as unknown as { existing: (go: unknown) => void }).existing(this);
 
-    // Initial draw
-    this.drawCard();
+    this.updateLayout(l);
 
     // Event listeners
     scene.events.on(GAME_EVENTS.BUFFS_UPDATED, this.onBuffsUpdated, this);
@@ -77,10 +75,34 @@ export class BottomLeftHUD extends Phaser.GameObjects.Container {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     // Responsive position updating
-    scene.events.on('layout-updated', () => {
-      const p = layout.bottomLeft();
-      this.setPosition(p.x, p.y - this.cardHeight);
+    scene.events.on('layout-updated', (newLayout: UILayout) => {
+      this.updateLayout(newLayout);
     });
+  }
+
+  private updateLayout(l: UILayout): void {
+    if (l.isPortrait) {
+      this.cardWidth = l.weaponCardWidth; // Usually 180 on mobile
+      const posX = l.anchors.bottomLeft.x;
+      const posY = l.joystickPosition.y - (l.joystickBaseSize / 2) - l.gap - this.cardHeight;
+      this.setPosition(posX, posY);
+    } else {
+      this.cardWidth = l.weaponCardWidth;
+      const posX = l.anchors.bottomLeft.x;
+      const posY = l.anchors.bottomLeft.y - this.cardHeight;
+      this.setPosition(posX, posY);
+    }
+    
+    // Adjust font size on mobile to fit weaponCardWidth if needed
+    if (l.isPortrait) {
+      this.weaponNameText.setFontSize(parseInt(Typography.size.sm, 10) || 14);
+      this.statusText.setFontSize(parseInt(Typography.size.xs, 10) || 12);
+    } else {
+      this.weaponNameText.setFontSize(parseInt(Typography.size.md, 10) || 16);
+      this.statusText.setFontSize(parseInt(Typography.size.sm, 10) || 14);
+    }
+
+    this.drawCard();
   }
 
   private drawCard(): void {

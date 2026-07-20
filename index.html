@@ -24,19 +24,17 @@
 
     <!-- Prevent text selection highlight on mobile -->
     <meta name="format-detection" content="telephone=no" />
-
+    <style>
+      :root {
+        --sat: env(safe-area-inset-top, 0px);
+        --sar: env(safe-area-inset-right, 0px);
+        --sab: env(safe-area-inset-bottom, 0px);
+        --sal: env(safe-area-inset-left, 0px);
+      }
+    </style>
     <title>Deep Space</title>
   </head>
   <body>
-    <!-- Portrait-mode overlay — shown via CSS media query in portrait orientation -->
-    <div id="rotate-overlay" aria-live="polite" role="alert">
-      <div id="rotate-content">
-        <div id="rotate-icon">⟳</div>
-        <h1 id="rotate-title">ROTATE DEVICE</h1>
-        <p id="rotate-message">Please rotate your device to landscape mode to play.</p>
-      </div>
-    </div>
-
     <!-- Phaser canvas is injected here -->
     <div id="app"></div>
 

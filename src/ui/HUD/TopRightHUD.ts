@@ -5,7 +5,7 @@ import { Typography } from '@/theme/Typography';
 import { UIConstants } from '@/theme/UIConstants';
 import { Spacing } from '@/theme/Spacing';
 import { UIText } from '@/theme/UIText';
-import { LayoutManager } from '@/ui/LayoutManager';
+import { UILayoutManager, UILayout } from '@/ui/UILayoutManager';
 
 /**
  * TopRightHUD — Score & Stat Card.
@@ -24,13 +24,15 @@ export class TopRightHUD extends Phaser.GameObjects.Container {
   private shotsFired = 0;
   private shotsHit = 0;
 
-  private readonly cardWidth = 220;
-  private readonly cardHeight = 100;
+  private cardWidth = 220;
+  private cardHeight = 100;
 
-  constructor(scene: Phaser.Scene, layout: LayoutManager) {
-    const pos = layout.topRight();
+  constructor(scene: Phaser.Scene, layoutMgr: UILayoutManager) {
+    const l = layoutMgr.get();
     // Card origin is at its top-left corner, so subtract cardWidth to right-align
-    super(scene, pos.x - 220, pos.y); // cardWidth = 220
+    super(scene, l.anchors.topRight.x - l.scoreCardWidth, l.anchors.topRight.y);
+
+    this.cardWidth = l.scoreCardWidth;
 
     // 1. Card Background
     this.cardBg = scene.add.graphics();
@@ -75,8 +77,7 @@ export class TopRightHUD extends Phaser.GameObjects.Container {
     this.setScrollFactor(0).setDepth(UIConstants.depth.hud as number);
     (scene.add as unknown as { existing: (go: unknown) => void }).existing(this);
 
-    // Draw background
-    this.drawCard();
+    this.updateLayout(l);
 
     // Bind event bus listeners
     scene.events.on(GAME_EVENTS.SCORE_CHANGED, this.onScoreChanged, this);
@@ -87,10 +88,40 @@ export class TopRightHUD extends Phaser.GameObjects.Container {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     // Responsive repositioning
-    scene.events.on('layout-updated', () => {
-      const p = layout.topRight();
-      this.setPosition(p.x - this.cardWidth, p.y);
+    scene.events.on('layout-updated', (newLayout: UILayout) => {
+      this.updateLayout(newLayout);
     });
+  }
+
+  private updateLayout(l: UILayout): void {
+    this.cardWidth = l.scoreCardWidth;
+    this.setPosition(l.anchors.topRight.x - this.cardWidth, l.anchors.topRight.y);
+    
+    if (l.isPortrait) {
+      this.cardHeight = 65; // More compact
+      this.scoreLabel.setVisible(false); // Hide label to save space
+      this.scoreValue.setFontSize(parseInt(Typography.size['3xl'], 10) || 32);
+      this.scoreValue.setPosition(this.cardWidth - Spacing.sm, Spacing.sm);
+      
+      this.killsText.setFontSize(parseInt(Typography.size.xs, 10) || 12);
+      this.killsText.setPosition(this.cardWidth - Spacing.sm, Spacing.sm + 36);
+      
+      this.accuracyText.setVisible(false); // Hide accuracy to save space
+    } else {
+      this.cardHeight = 100;
+      this.scoreLabel.setVisible(true);
+      this.scoreLabel.setPosition(this.cardWidth - Spacing.internalPadding, Spacing.internalPadding);
+      this.scoreValue.setFontSize(parseInt(Typography.size['2xl'], 10) || 24);
+      this.scoreValue.setPosition(this.cardWidth - Spacing.internalPadding, Spacing.internalPadding + 14);
+      
+      this.killsText.setFontSize(parseInt(Typography.size.sm, 10) || 14);
+      this.killsText.setPosition(this.cardWidth - Spacing.internalPadding, Spacing.internalPadding + 48);
+      
+      this.accuracyText.setVisible(true);
+      this.accuracyText.setPosition(this.cardWidth - Spacing.internalPadding, Spacing.internalPadding + 66);
+    }
+    
+    this.drawCard();
   }
 
   private drawCard(): void {

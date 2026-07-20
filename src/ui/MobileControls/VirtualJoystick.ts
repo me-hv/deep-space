@@ -27,17 +27,19 @@ export class VirtualJoystick {
   private baseX: number;
   private baseY: number;
 
-  private readonly BASE_RADIUS = UIConstants.joystick.baseRadius;
-  private readonly THUMB_RADIUS = UIConstants.joystick.thumbRadius;
+  private BASE_RADIUS: number;
+  private THUMB_RADIUS: number;
   private readonly DEADZONE = UIConstants.joystick.deadzone;
 
   private activePointerId: number | null = null;
   private state: JoystickState = { x: 0, y: 0, active: false };
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, baseRadius: number, thumbRadius: number) {
     this.scene = scene;
     this.baseX = x;
     this.baseY = y;
+    this.BASE_RADIUS = baseRadius;
+    this.THUMB_RADIUS = thumbRadius;
 
     // Base ring (static)
     this.baseGraphic = scene.add.graphics();
@@ -148,6 +150,15 @@ export class VirtualJoystick {
   public setPosition(x: number, y: number): void {
     this.baseX = x;
     this.baseY = y;
+    this.drawBase();
+    this.drawThumb(0, 0);
+  }
+
+  public updateLayout(x: number, y: number, baseRadius: number, thumbRadius: number): void {
+    this.baseX = x;
+    this.baseY = y;
+    this.BASE_RADIUS = baseRadius;
+    this.THUMB_RADIUS = thumbRadius;
     this.drawBase();
     this.drawThumb(0, 0);
   }
