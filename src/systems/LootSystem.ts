@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { POWER_UP_LIST, LOOT_SETTINGS } from '@/config/PowerUpConfig';
 import { GAME_EVENTS } from '@/core/Constants';
-import { Enemy } from '@/entities/Enemy';
+import { Enemy } from '@/enemies/Enemy';
 
 export class LootSystem {
   private scene: Phaser.Scene;

@@ -4,7 +4,11 @@ import { SceneKeys } from '@/core/SceneKeys';
 import { AssetKeys } from '@/core/AssetKeys';
 import { WORLD, GAME_EVENTS, COLORS, ENEMY } from '@/core/Constants';
 import { Player } from '@/entities/Player';
-import { Enemy } from '@/entities/Enemy';
+import { Enemy } from '@/enemies/Enemy';
+import { EnemyFactory } from '@/enemies/EnemyFactory';
+import { EnemySpawner } from '@/enemies/EnemySpawner';
+import { BossSystem } from '@/systems/BossSystem';
+import { EnemyProjectile, ProjectileType } from '@/enemies/EnemyProjectile';
 import { InputManager, PlayerInputState } from '@/managers/InputManager';
 import { WeaponSystem } from '@/systems/WeaponSystem';
 import { EnemySystem } from '@/systems/EnemySystem';
@@ -36,11 +40,12 @@ export class GameScene extends BaseScene {
   private inputManager!: InputManager;
   private weaponSystem!: WeaponSystem;
   private enemySystem!: EnemySystem;
+  private bossSystem!: BossSystem;
+  private enemyProjectileGroup!: Phaser.Physics.Arcade.Group;
 
   private gameStateManager!: GameStateManager;
   private cameraManager!: CameraManager;
   private waveSystem!: WaveSystem;
-  private lootSystem!: LootSystem;
   private powerUpSystem!: PowerUpSystem;
 
   // UI layer
@@ -67,15 +72,21 @@ export class GameScene extends BaseScene {
     this.screenManager = new ScreenManager(this);
     this.inputManager = new InputManager(this);
 
+    // Bake all procedural enemy textures on scene creation
+    EnemyFactory.generateAllTextures(this);
+
     // --- World & Entities ---
     this.createWorld();
     this.weaponSystem = new WeaponSystem(this);
     this.createPlayer();
 
-    this.enemySystem = new EnemySystem(this, this.player);
+    this.enemySystem = new EnemySystem(this);
+    void new EnemySpawner(this, this.enemySystem.getGroup());
+    this.bossSystem = new BossSystem(this, this.weaponSystem.getProjectileGroup());
     this.gameStateManager = new GameStateManager(this);
     this.waveSystem = new WaveSystem(this);
-    this.lootSystem = new LootSystem(this);
+    // LootSystem is self-managing via events, no need to store reference
+    new LootSystem(this);
     this.powerUpSystem = new PowerUpSystem(this, this.player, this.weaponSystem);
 
     // --- UI Layer (GameScene orchestrates, not InputManager) ---
@@ -115,6 +126,21 @@ export class GameScene extends BaseScene {
       this.enemySystem.getGroup()
     );
 
+    // Pooled group for all enemy projectiles (Mines, Lasers, Homing Missiles)
+    this.enemyProjectileGroup = this.physics.add.group({
+      classType: EnemyProjectile,
+      maxSize: 80,
+      runChildUpdate: true
+    });
+
+    this.physics.add.overlap(
+      this.player,
+      this.enemyProjectileGroup,
+      this.handlePlayerProjectileOverlap as any,
+      () => !this.player.getIsDead(),
+      this
+    );
+
     this.setupEventListeners();
     this.setupPauseKey();
     this.createCamera();
@@ -141,18 +167,22 @@ export class GameScene extends BaseScene {
     // Update planetary physics, comets, asteroid culling, and twinkling starfields
     this.environmentSystem.update(time, delta, this.player.x, this.player.y);
 
-    // Zoom camera dynamically near large planets (smooth linear interpolation over 300ms)
+    // Update Boss System
+    this.bossSystem.update(time, delta, this.player.x, this.player.y);
+
+    // Zoom camera dynamically near large planets or active bosses (smooth linear interpolation over 300ms)
     const debugInfo = this.environmentSystem.getDebugInfo(this.player.x, this.player.y);
     const l = this.layoutManager.get();
     const baseZoom = l.cameraZoom;
-    const targetZoomScale = debugInfo.nearestPlanetDistance < 1200 ? 0.92 : 1.0;
+    const isBossActive = !!this.bossSystem.getActiveBoss();
+    const targetZoomScale = isBossActive ? 0.82 : (debugInfo.nearestPlanetDistance < 1200 ? 0.92 : 1.0);
     const targetZoom = baseZoom * targetZoomScale;
     const currentZoom = this.cameras.main.zoom;
     this.cameras.main.zoom = Phaser.Math.Linear(currentZoom, targetZoom, 0.08);
 
     this.player.update(inputState);
     this.weaponSystem.update(time, delta, this.player, inputState);
-    this.enemySystem.update(time, delta, this.player);
+    this.enemySystem.update(time, delta);
     this.waveSystem.update(time, delta);
     this.powerUpSystem.update(time, delta);
 
@@ -234,11 +264,43 @@ export class GameScene extends BaseScene {
       this.player.respawn(WORLD.WIDTH / 2, WORLD.HEIGHT / 2);
       this.weaponSystem.reset();
       this.enemySystem.reset();
+      this.bossSystem.reset();
+      this.enemyProjectileGroup.clear(true, true);
       this.bulletHits = 0;
     }, this);
 
     this.events.on(GAME_EVENTS.POWERUP_COLLECTED, () => {
       HapticFeedback.powerup();
+    }, this);
+
+    this.events.on('request-boss-spawn', (bossType: 'GUARDIAN' | 'DREADNOUGHT' | 'CORE') => {
+      this.bossSystem.triggerBossSpawn(bossType);
+    }, this);
+
+    this.events.on('enemy-projectile-spawn', (data: any) => {
+      const proj = this.enemyProjectileGroup.get(data.x, data.y) as EnemyProjectile | null;
+      if (proj) {
+        proj.spawn(data.x, data.y, data.angle, data.type, data.damage, data.target);
+      }
+    }, this);
+
+    this.events.on('enemy-mine-dropped', (data: any) => {
+      const proj = this.enemyProjectileGroup.get(data.x, data.y) as EnemyProjectile | null;
+      if (proj) {
+        proj.spawn(data.x, data.y, 0, ProjectileType.MINE, data.damage);
+      }
+    }, this);
+
+    this.events.on('enemy-laser-fired', (data: any) => {
+      const proj = this.enemyProjectileGroup.get(data.x, data.y) as EnemyProjectile | null;
+      if (proj) {
+        proj.spawn(data.x, data.y, data.angle, ProjectileType.LASER, data.damage);
+      }
+    }, this);
+
+    this.events.on('boss-loot-rewards', (data: any) => {
+      this.events.emit(GAME_EVENTS.POWERUP_SPAWN_REQUEST, { x: data.x - 30, y: data.y, type: 'HEALTH_PACK' });
+      this.events.emit(GAME_EVENTS.POWERUP_SPAWN_REQUEST, { x: data.x + 30, y: data.y, type: 'SHIELD' });
     }, this);
 
     this.events.on('layout-updated', (l: UILayout) => {
@@ -253,6 +315,11 @@ export class GameScene extends BaseScene {
       this.events.off(GAME_EVENTS.REQUEST_RESTART);
       this.events.off(GAME_EVENTS.GAME_RESTARTED);
       this.events.off(GAME_EVENTS.POWERUP_COLLECTED);
+      this.events.off('request-boss-spawn');
+      this.events.off('enemy-projectile-spawn');
+      this.events.off('enemy-mine-dropped');
+      this.events.off('enemy-laser-fired');
+      this.events.off('boss-loot-rewards');
       this.events.off('layout-updated');
       this.escKey?.off('down');
     });
@@ -271,6 +338,11 @@ export class GameScene extends BaseScene {
     this.player = new Player(this, WORLD.WIDTH / 2, WORLD.HEIGHT / 2, AssetKeys.PLAYER);
     // Name the player so InputManager can find it for aim calculation
     this.player.setName('Player');
+  }
+
+  private handlePlayerProjectileOverlap(player: Player, proj: EnemyProjectile): void {
+    if (player.getIsDead() || !proj.active) return;
+    proj.detonate();
   }
 
   private createCamera(): void {
@@ -313,7 +385,7 @@ export class GameScene extends BaseScene {
     this.debugBg.setVisible(true);
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const stateName = GameState[this.gameStateManager.getState()];
+    void GameState[this.gameStateManager.getState()]; // suppress unused warning
     const currentWave = this.waveSystem.getWaveNumber();
     const waveState = this.waveSystem.getWaveState();
     const activeBuffsList = this.powerUpSystem
@@ -322,17 +394,19 @@ export class GameScene extends BaseScene {
       .join(', ');
 
     const envInfo = this.environmentSystem.getDebugInfo(this.player.x, this.player.y);
+    const isBossActive = !!this.bossSystem.getActiveBoss();
 
     this.debugText.setText(
       `FPS: ${Math.round(this.game.loop.actualFps)} | Env FPS: ${Math.round(this.game.loop.actualFps)}\n` +
       `Region: ${envInfo.currentRegion} | Nearest: ${envInfo.nearestPlanetName} (${envInfo.nearestPlanetDistance}px)\n` +
       `Visible Planets: ${envInfo.visiblePlanetsCount} | Loaded Objects: ${envInfo.loadedObjectsCount}\n` +
-      `State: ${stateName} | Wave: ${currentWave} (${waveState})\n` +
+      `Wave: ${currentWave} (${waveState}) | Boss: ${isBossActive ? 'ACTIVE' : 'NONE'}\n` +
       `HP: ${this.gameStateManager.getHealth()} | Score: ${this.gameStateManager.getScore()} | Kills: ${this.gameStateManager.getKills()}\n` +
       `Pos: ${Math.round(this.player.x)},${Math.round(this.player.y)} | Speed: ${Math.round(body.velocity.length())}px/s\n` +
-      `Enemies: ${this.enemySystem.getActiveCount()}/${this.enemySystem.getPoolSize()}\n` +
-      `Bullets: ${this.weaponSystem.getActiveBullets()}/${this.weaponSystem.getPoolSize()}\n` +
-      `Items: ${this.powerUpSystem.getActiveCount()}/${this.powerUpSystem.getPoolSize()} | Drops: ${this.lootSystem.getDropsCount()}\n` +
+      `Spawned/Killed: ${this.gameStateManager.getEnemiesSpawned()}/${this.gameStateManager.getKills()} | Elites/Bosses: ${this.gameStateManager.getEliteKills()}/${this.gameStateManager.getBossKills()}\n` +
+      `Damage Dealt: ${this.gameStateManager.getDamageDealt()} | Damage Taken: ${this.gameStateManager.getDamageTaken()}\n` +
+      `Combo: ${this.gameStateManager.getHighestCombo()} (highest) | Survival: ${this.gameStateManager.getSurvivalTime()}s (record: ${this.gameStateManager.getLongestSurvival()}s)\n` +
+      `Enemies Active: ${this.enemySystem.getActiveCount()}/${this.enemySystem.getPoolSize()} | Projectiles: ${this.enemyProjectileGroup.countActive(true)}\n` +
       `Buffs: ${activeBuffsList || 'NONE'}\n` +
       `Shield: ${this.player.getShieldCharges()} | Input: ${inputState.inputSource}\n` +
       `Gamepad: ${this.inputManager.isGamepadConnected() ? this.inputManager.getGamepadId().slice(0, 28) : 'none'}`

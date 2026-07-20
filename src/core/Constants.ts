@@ -42,7 +42,10 @@ export const GAME_EVENTS = {
   PLAYER_HEALED: 'player-healed',
   SHIELD_CHANGED: 'shield-changed',
   SHIELD_HIT: 'shield-hit',
-  BUFFS_UPDATED: 'buffs-updated'
+  BUFFS_UPDATED: 'buffs-updated',
+
+  // Phase 12 Boss events
+  WAVE_COMPLETED_CHECK_PAUSE: 'wave-completed-check-pause'
 } as const;
 
 export const WORLD = {

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GameState } from '@/types/GameState';
 import { GAME_EVENTS, PLAYER } from '@/core/Constants';
+import { Enemy } from '@/enemies/Enemy';
+import { Boss } from '@/bosses/Boss';
 
 export class GameStateManager {
   private scene: Phaser.Scene;
@@ -13,6 +15,16 @@ export class GameStateManager {
   private shotsFired = 0;
   private shotsHit = 0;
   private survivalTime = 0; // Accumulated seconds of active survival
+
+  // Phase 12 Additions: Live Statistics Tracker
+  private enemiesSpawned = 0;
+  private eliteKills = 0;
+  private bossKills = 0;
+  private damageDealt = 0;
+  private damageTaken = 0;
+  private longestSurvival = 0; // Session lifetime record
+  private combo = 0;
+  private highestCombo = 0;
 
   // TimerEvent to drive the seconds increment
   private survivalTimer: Phaser.Time.TimerEvent | null = null;
@@ -45,6 +57,7 @@ export class GameStateManager {
     events.on(GAME_EVENTS.BULLET_HIT, this.handleBulletHit, this);
     events.on(GAME_EVENTS.SHOTS_FIRED, this.handleShotFired, this);
     events.on(GAME_EVENTS.HEALTH_CHANGED, this.handleHealthChanged, this);
+    events.on(GAME_EVENTS.ENEMY_SPAWNED, this.handleEnemySpawned, this);
   }
 
   /**
@@ -60,23 +73,49 @@ export class GameStateManager {
   /**
    * Increments kills and updates the score when an enemy dies.
    */
-  private handleEnemyDied(): void {
+  private handleEnemyDied(enemy: any): void {
     if (this.currentState !== GameState.PLAYING) return;
 
     this.kills++;
-    this.score += 100;
+    this.combo++;
+    if (this.combo > this.highestCombo) {
+      this.highestCombo = this.combo;
+    }
+
+    // Determine score bonus depending on enemy class
+    if (enemy instanceof Boss) {
+      this.bossKills++;
+      this.score += 2000;
+    } else if (enemy instanceof Enemy) {
+      this.score += enemy.getScoreValue();
+      if (enemy.isEliteEnemy()) {
+        this.eliteKills++;
+      }
+    } else {
+      this.score += 100;
+    }
 
     const events = this.scene.events;
     events.emit(GAME_EVENTS.KILLS_CHANGED, this.kills);
     events.emit(GAME_EVENTS.SCORE_CHANGED, this.score);
   }
 
+  private handleEnemySpawned(): void {
+    if (this.currentState === GameState.PLAYING) {
+      this.enemiesSpawned++;
+    }
+  }
+
   /**
-   * Tracks successful bullet hits to evaluate accuracy.
+   * Tracks successful bullet hits to evaluate accuracy and damage dealt.
    */
-  private handleBulletHit(): void {
+  private handleBulletHit(bullet: any, _enemy: any): void {
     if (this.currentState !== GameState.PLAYING) return;
     this.shotsHit++;
+
+    if (bullet && typeof bullet.getDamage === 'function') {
+      this.damageDealt += bullet.getDamage();
+    }
   }
 
   /**
@@ -92,6 +131,13 @@ export class GameStateManager {
    */
   private handleHealthChanged(newHealthValue: number): void {
     if (this.currentState !== GameState.PLAYING) return;
+
+    // Track damage taken difference
+    const diff = this.health - newHealthValue;
+    if (diff > 0) {
+      this.damageTaken += diff;
+      this.combo = 0; // Reset combo multiplier on taking damage
+    }
 
     this.health = Math.max(0, Math.min(PLAYER.MAX_HEALTH, newHealthValue));
 
@@ -112,6 +158,9 @@ export class GameStateManager {
     this.scene.events.emit(GAME_EVENTS.STATE_CHANGED, newState, oldState);
 
     if (newState === GameState.GAME_OVER) {
+      // Set session records
+      this.longestSurvival = Math.max(this.longestSurvival, this.survivalTime);
+
       this.scene.events.emit(GAME_EVENTS.GAME_OVER, {
         score: this.score,
         kills: this.kills,
@@ -131,6 +180,16 @@ export class GameStateManager {
     this.shotsFired = 0;
     this.shotsHit = 0;
     this.survivalTime = 0;
+    
+    // Reset Phase 12 session variables
+    this.enemiesSpawned = 0;
+    this.eliteKills = 0;
+    this.bossKills = 0;
+    this.damageDealt = 0;
+    this.damageTaken = 0;
+    this.combo = 0;
+    this.highestCombo = 0;
+
     this.currentState = GameState.PLAYING;
 
     // Dispatch restarts
@@ -156,6 +215,7 @@ export class GameStateManager {
     events.off(GAME_EVENTS.BULLET_HIT, this.handleBulletHit, this);
     events.off(GAME_EVENTS.SHOTS_FIRED, this.handleShotFired, this);
     events.off(GAME_EVENTS.HEALTH_CHANGED, this.handleHealthChanged, this);
+    events.off(GAME_EVENTS.ENEMY_SPAWNED, this.handleEnemySpawned, this);
   }
 
   /* --- DATA ACCESSORS --- */
@@ -190,5 +250,34 @@ export class GameStateManager {
 
   public getSurvivalTime(): number {
     return this.survivalTime;
+  }
+
+  // Phase 12 additions getters
+  public getEnemiesSpawned(): number {
+    return this.enemiesSpawned;
+  }
+
+  public getEliteKills(): number {
+    return this.eliteKills;
+  }
+
+  public getBossKills(): number {
+    return this.bossKills;
+  }
+
+  public getDamageDealt(): number {
+    return this.damageDealt;
+  }
+
+  public getDamageTaken(): number {
+    return this.damageTaken;
+  }
+
+  public getLongestSurvival(): number {
+    return Math.max(this.longestSurvival, this.survivalTime);
+  }
+
+  public getHighestCombo(): number {
+    return this.highestCombo;
   }
 }

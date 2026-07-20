@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Player } from '@/entities/Player';
 import { Bullet } from '@/entities/Bullet';
-import { Enemy } from '@/entities/Enemy';
+import { Enemy } from '@/enemies/Enemy';
 import { GAME_EVENTS } from '@/core/Constants';
 
 type PhysicsObject =

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getWaveConfig, WAVE_SETTINGS } from '@/config/WaveConfig';
+import { getWaveComposition } from '@/enemies/WaveDefinitions';
 import { GAME_EVENTS } from '@/core/Constants';
 
 export type WaveState = 'PLAYING' | 'RESTING';
@@ -18,6 +18,11 @@ export class WaveSystem {
   // Countdown timer during breaks
   private restTimerRemaining = 0;
   private spawnTimer = 0;
+  private restDuration = 4; // seconds rest between waves
+
+  // Difficulty scaling coefficients per wave step
+  private hpScaling = 0.15; // +15% HP per wave
+  private speedScaling = 0.08; // +8% Speed per wave
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -38,16 +43,19 @@ export class WaveSystem {
     events.on(GAME_EVENTS.ENEMY_SPAWNED, this.handleEnemySpawned, this);
     events.on(GAME_EVENTS.ENEMY_DIED, this.handleEnemyDied, this);
     events.on(GAME_EVENTS.GAME_RESTARTED, this.handleGameRestarted, this);
+    events.on(GAME_EVENTS.WAVE_COMPLETED_CHECK_PAUSE, this.handleWaveCheckPause, this);
   }
 
   /**
    * Drives rest timer countdowns and ticks spawn trigger requests.
    */
   public update(_time: number, delta: number): void {
-    const config = getWaveConfig(this.waveNumber);
+    const config = getWaveComposition(this.waveNumber);
+    const hpMultiplier = 1.0 + (this.waveNumber - 1) * this.hpScaling;
+    const speedMultiplier = 1.0 + (this.waveNumber - 1) * this.speedScaling;
 
     if (this.waveState === 'RESTING') {
-      // Process 3-second break countdown
+      // Process break countdown
       this.restTimerRemaining = Math.max(0, this.restTimerRemaining - delta / 1000);
       this.scene.events.emit(GAME_EVENTS.WAVE_COUNTDOWN_TICK, this.restTimerRemaining);
 
@@ -56,6 +64,9 @@ export class WaveSystem {
         this.startWave(this.waveNumber + 1);
       }
     } else if (this.waveState === 'PLAYING') {
+      // If it's a boss wave, do not spawn regular enemies
+      if (config.isBossWave) return;
+
       // Process spawning frequency interval checks
       this.spawnTimer += delta;
 
@@ -65,10 +76,11 @@ export class WaveSystem {
         if (this.enemiesLeftToSpawn > 0 && this.activeEnemiesCount < config.maxActive) {
           this.enemiesLeftToSpawn--;
 
-          // Fire decoupled spawn request
+          // Fire decoupled spawn request including waveNumber details
           this.scene.events.emit(GAME_EVENTS.ENEMY_SPAWN_REQUEST, {
-            hpMultiplier: config.hpMultiplier,
-            speedMultiplier: config.speedMultiplier
+            waveNumber: this.waveNumber,
+            hpMultiplier: hpMultiplier,
+            speedMultiplier: speedMultiplier
           });
         }
       }
@@ -83,12 +95,27 @@ export class WaveSystem {
     this.waveState = 'PLAYING';
     this.spawnTimer = 0;
 
-    const config = getWaveConfig(this.waveNumber);
-    this.enemiesLeftToSpawn = config.enemyCount;
-    this.enemiesRemaining = config.enemyCount;
+    const config = getWaveComposition(this.waveNumber);
+    
+    if (config.isBossWave) {
+      this.enemiesLeftToSpawn = 0;
+      this.enemiesRemaining = 1; // Need to destroy the boss to clear wave
+      this.activeEnemiesCount = 0;
+
+      // Notify boss system to trigger spawning alert
+      this.scene.events.emit('request-boss-spawn', config.bossType);
+    } else {
+      this.enemiesLeftToSpawn = config.totalCount;
+      this.enemiesRemaining = config.totalCount;
+      this.activeEnemiesCount = 0;
+    }
 
     // Dispatches wave-started notification
-    this.scene.events.emit(GAME_EVENTS.WAVE_STARTED, this.waveNumber, config);
+    this.scene.events.emit(GAME_EVENTS.WAVE_STARTED, this.waveNumber, {
+      waveNumber: this.waveNumber,
+      enemyCount: config.totalCount,
+      isBoss: !!config.isBossWave
+    });
   }
 
   /**
@@ -111,12 +138,16 @@ export class WaveSystem {
     }
   }
 
+  private handleWaveCheckPause(): void {
+    // Stubs
+  }
+
   /**
    * Transitions state into resting and begins the transition clock.
    */
   private enterRestPhase(): void {
     this.waveState = 'RESTING';
-    this.restTimerRemaining = WAVE_SETTINGS.REST_DURATION;
+    this.restTimerRemaining = this.restDuration;
 
     const events = this.scene.events;
     events.emit(GAME_EVENTS.WAVE_COMPLETED, this.waveNumber);
@@ -136,6 +167,7 @@ export class WaveSystem {
     events.off(GAME_EVENTS.ENEMY_SPAWNED, this.handleEnemySpawned, this);
     events.off(GAME_EVENTS.ENEMY_DIED, this.handleEnemyDied, this);
     events.off(GAME_EVENTS.GAME_RESTARTED, this.handleGameRestarted, this);
+    events.off(GAME_EVENTS.WAVE_COMPLETED_CHECK_PAUSE, this.handleWaveCheckPause, this);
   }
 
   /* --- DATA ACCESSORS --- */
@@ -161,6 +193,6 @@ export class WaveSystem {
   }
 
   public getDifficultyMultiplier(): number {
-    return getWaveConfig(this.waveNumber).hpMultiplier;
+    return 1.0 + (this.waveNumber - 1) * this.hpScaling;
   }
 }
